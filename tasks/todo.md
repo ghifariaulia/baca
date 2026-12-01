@@ -1,16 +1,21 @@
-# Tasks: Automatic Update Check & Popup
+# Tasks: Manage Shelves and Library in Settings
 
-- [x] Task 1: Add pure auto-update policy & `PositionStore` helpers
-  - Acceptance: `isAutoUpdateEnabled`, `shouldCheckForUpdate`, `shouldShowUpdatePopup`, and `PositionStore` persistence helpers work for all boundary cases (null/default, within cooldown, past cooldown, skipped version).
-  - Verify: `./gradlew :shared:jvmTest --tests "*AutoUpdatePolicyTest*"`
-  - Files: `shared/src/jvmTest/kotlin/com/baca/shared/domain/AutoUpdatePolicyTest.kt`, `shared/src/commonMain/kotlin/com/baca/shared/domain/AutoUpdatePolicy.kt`
+- [x] Task 1: Add pure shelf helpers (`moveShelf`, `validateShelfName`, `shelfBookCounts`) and unit tests
+  - Acceptance: `Shelves.kt` implements `moveShelf`, `validateShelfName`, and `shelfBookCounts`; `ShelvesTest.kt` covers reordering bounds, duplicate/blank validation, and case-insensitive book counts.
+  - Verify: `./gradlew :shared:jvmTest`
+  - Files: `shared/src/commonMain/kotlin/com/baca/shared/domain/Shelves.kt`, `shared/src/jvmTest/kotlin/com/baca/shared/domain/ShelvesTest.kt`
 
-- [x] Task 2: Add `UpdateAvailableDialog` and Settings toggle with UI tests
-  - Acceptance: Popup displays version info and invokes Download / Later / Skip callbacks; About/Settings shows toggle for automatic update checks and persists choice to `PositionStore`.
-  - Verify: `./gradlew :composeApp:desktopTest --tests "*UpdateDialogTest*" --tests "*SettingsScreenTest*"`
-  - Files: `composeApp/src/desktopTest/kotlin/com/baca/app/ui/UpdateDialogTest.kt`, `composeApp/src/desktopTest/kotlin/com/baca/app/ui/SettingsScreenTest.kt`, `composeApp/src/commonMain/kotlin/com/baca/app/ui/AboutScreen.kt`, `composeApp/src/commonMain/kotlin/com/baca/app/ui/SettingsScreen.kt`
+- [x] Task 2: Add inline validation to `NewShelfDialog` and pass `existingShelves` from Library & BookDetail
+  - Acceptance: `NewShelfDialog` shows an inline error for blank or duplicate shelf names and keeps the dialog open until valid or cancelled.
+  - Verify: Compiles and passes `LibraryOrganizationTest`
+  - Files: `composeApp/src/commonMain/kotlin/com/baca/app/ui/BookDetailScreen.kt`, `composeApp/src/commonMain/kotlin/com/baca/app/ui/LibraryScreen.kt`
 
-- [x] Task 3: Wire startup check and popup into `App.kt` and update `docs/TECH.md`
-  - Acceptance: `App.kt` runs startup check on `Dispatchers.IO` respecting cooldown and skipped version, shows `UpdateAvailableDialog`, and `docs/TECH.md` + `SPEC-auto-update-check.md` are updated.
+- [x] Task 3: Add `SettingsPage.LIBRARY` ("Library & shelves") to `SettingsScreen.kt` and wire in `App.kt`
+  - Acceptance: Settings has **Library & shelves** with library summary, library folder controls, default sort & group-by-series toggles, and full shelf management (create, rename, reorder ↑/↓, delete with confirmation, and tap-to-assign-books checklist dialog).
+  - Verify: `./gradlew :composeApp:compileKotlinDesktop :composeApp:compileAndroidMain`
+  - Files: `composeApp/src/commonMain/kotlin/com/baca/app/ui/SettingsScreen.kt`, `composeApp/src/commonMain/kotlin/com/baca/app/App.kt`
+
+- [x] Task 4: Update `SettingsScreenTest.kt` and `docs/TECH.md`, and run full verification
+  - Acceptance: `SettingsScreenTest.kt` covers Library & shelves navigation, folder controls, shelf CRUD/reorder, duplicate validation, and book assignment; `docs/TECH.md` reflects the updated Settings pages.
   - Verify: `./gradlew :shared:jvmTest :composeApp:desktopTest :composeApp:compileAndroidMain`
-  - Files: `composeApp/src/commonMain/kotlin/com/baca/app/App.kt`, `docs/TECH.md`, `SPEC-auto-update-check.md`
+  - Files: `composeApp/src/desktopTest/kotlin/com/baca/app/ui/SettingsScreenTest.kt`, `docs/TECH.md`

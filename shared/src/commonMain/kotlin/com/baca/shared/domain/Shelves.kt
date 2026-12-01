@@ -74,3 +74,29 @@ fun PositionStore.deleteShelfEverywhere(name: String, bookHashes: List<String>) 
         }
     }
 }
+
+fun moveShelf(existing: List<String>, name: String, delta: Int): List<String> {
+    val index = existing.indexOfFirst { it.equals(name, ignoreCase = true) }
+    if (index < 0 || delta == 0) return existing
+    val target = (index + delta).coerceIn(0, existing.lastIndex)
+    if (target == index) return existing
+    val mutable = existing.toMutableList()
+    val item = mutable.removeAt(index)
+    mutable.add(target, item)
+    return mutable
+}
+
+fun validateShelfName(existing: List<String>, candidate: String, excluding: String? = null): String? {
+    val clean = candidate.trim()
+    if (clean.isEmpty()) return "Enter a shelf name"
+    val duplicate = existing.any {
+        (excluding == null || !it.equals(excluding, ignoreCase = true)) && it.equals(clean, ignoreCase = true)
+    }
+    if (duplicate) return "A shelf with that name already exists"
+    return null
+}
+
+fun shelfBookCounts(shelves: List<String>, bookMemberships: List<List<String>>): Map<String, Int> =
+    shelves.associateWith { shelf ->
+        bookMemberships.count { memberships -> memberships.any { it.equals(shelf, ignoreCase = true) } }
+    }

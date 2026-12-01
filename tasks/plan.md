@@ -1,30 +1,28 @@
-# Plan: Automatic Update Check & Popup
+# Plan: Manage Shelves and Library in Settings
 
-Spec: [SPEC-auto-update-check.md](../SPEC-auto-update-check.md)
+## Architecture & Components
 
-## Components & Dependencies
+1. **Domain (`shared/src/commonMain/kotlin/com/baca/shared/domain/Shelves.kt`)**
+   - `moveShelf(existing: List<String>, name: String, delta: Int): List<String>` — moves a shelf up (`-1`) or down (`+1`), clamped to bounds.
+   - `validateShelfName(existing: List<String>, candidate: String, excluding: String? = null): String?` — returns an error message if blank or duplicate (case-insensitive, excluding `excluding`), or `null` if valid.
+   - `shelfBookCounts(shelves: List<String>, bookMemberships: List<List<String>>): Map<String, Int>` — counts how many books belong to each shelf (case-insensitive match).
 
-1. **Pure Auto-Update Policy (`shared/domain/AutoUpdatePolicy.kt`)**
-   - Constants: `KEY_AUTO_UPDATE_CHECK = "auto_update_check"`, `KEY_UPDATE_LAST_CHECKED_AT = "update_last_checked_at"`, `KEY_UPDATE_SKIPPED_VERSION = "update_skipped_version"`, `AUTO_UPDATE_COOLDOWN_MS = 24L * 60 * 60 * 1000`.
-   - Pure functions:
-     - `isAutoUpdateEnabled(storeValue: String?): Boolean` (defaults to `true` when null/unset, `false` when `"0"`).
-     - `shouldCheckForUpdate(enabled: Boolean, lastCheckedAt: Long?, nowMs: Long, cooldownMs: Long = AUTO_UPDATE_COOLDOWN_MS): Boolean`.
-     - `shouldShowUpdatePopup(status: UpdateStatus, skippedVersion: String?): UpdateStatus.Available?`.
-   - `PositionStore` helpers: `loadAutoUpdateEnabled()`, `saveAutoUpdateEnabled(enabled)`, `loadLastUpdateCheckAt()`, `saveLastUpdateCheckAt(nowMs)`, `loadSkippedUpdateVersion()`, `saveSkippedUpdateVersion(version)`.
+2. **Shared Dialog Validation (`composeApp/src/commonMain/kotlin/com/baca/app/ui/BookDetailScreen.kt`)**
+   - Update `NewShelfDialog` to accept `existingShelves: List<String> = emptyList()` and `excludingName: String? = null`, displaying inline `supportingText` / `isError` via `validateShelfName(...)` instead of silently ignoring invalid/duplicate names.
 
-2. **Update Available Popup (`composeApp/ui/UpdateDialog.kt` or inside `AboutScreen.kt`)**
-   - Reusable `UpdateAvailableDialog(available: UpdateStatus.Available, currentVersion: String, onDownload: () -> Unit, onLater: () -> Unit, onSkip: () -> Unit)` using `AlertDialog`.
+3. **Settings UI (`composeApp/src/commonMain/kotlin/com/baca/app/ui/SettingsScreen.kt`)**
+   - Add `SettingsPage.LIBRARY("Library & shelves", "Shelves, folder, defaults", Icons.Outlined.AutoStories)` between `APP` and `DISPLAY`.
+   - Move `LIBRARY FOLDER` from `SettingsPage.APP` to `SettingsPage.LIBRARY`.
+   - Add `LIBRARY SUMMARY` (book count + storage label), `DEFAULTS` (sort order selector + Group by series switch/chip), and `SHELVES` (list of shelves with book count, ↑/↓ reorder buttons, Rename, Delete with confirmation, `+ New shelf`, and tap-to-assign-books checklist dialog).
 
-3. **Startup Check & Settings Toggle (`App.kt` & `AboutScreen.kt` / `SettingsScreen.kt`)**
-   - `App.kt`: `LaunchedEffect(Unit)` checks `shouldCheckForUpdate(...)` on startup; if true, records `saveLastUpdateCheckAt(now)` and runs `checkForUpdate(APP_VERSION) { fetchLatestReleaseJson() }` on `Dispatchers.IO`. If `shouldShowUpdatePopup(result, store.loadSkippedUpdateVersion())` returns non-null, sets `pendingUpdate`.
-   - `App.kt`: Renders `UpdateAvailableDialog` when `pendingUpdate != null`.
-   - `AboutScreen.kt` / `SettingsScreen.kt`: Adds `"Automatically check for updates"` toggle (`ChoiceChip` / `Switch` row) wired to `store.loadAutoUpdateEnabled()` / `store.saveAutoUpdateEnabled(...)`.
+4. **App Wiring (`composeApp/src/commonMain/kotlin/com/baca/app/App.kt`)**
+   - Pass library books, shelves, book memberships, `librarySort` / `onSortChange`, `groupBySeries` / `onToggleGroupBySeries`, and shelf CRUD/reorder/toggle callbacks into `SettingsScreen`.
 
-4. **Documentation (`docs/TECH.md`)**
-   - Update Section 10.4 (**Update check**) to document startup checks, 24h cooldown, popup actions, and Settings toggle.
+5. **Docs & Tests**
+   - Unit tests in `ShelvesTest.kt`.
+   - Compose UI tests in `SettingsScreenTest.kt` (update `App` → `Library & shelves` for library folder test, plus add tests for shelf CRUD, reorder, inline validation, book assignment, and defaults).
+   - Update `docs/TECH.md` Settings section.
 
-## Implementation Order (TDD)
-1. Write `AutoUpdatePolicyTest.kt` (RED) -> implement `AutoUpdatePolicy.kt` (GREEN).
-2. Write UI tests in `UpdateDialogTest.kt` / `SettingsScreenTest.kt` (RED) -> implement `UpdateAvailableDialog`, `AboutScreen.kt` toggle, and `App.kt` startup check (GREEN).
-3. Update `docs/TECH.md` and mark `SPEC-auto-update-check.md` implemented.
-4. Verify `:shared:jvmTest`, `:composeApp:desktopTest`, `:composeApp:compileAndroidMain`.
+## Verification Checkpoints
+- Checkpoint 1: `./gradlew :shared:jvmTest` passes after Task 1.
+- Checkpoint 2: `./gradlew :shared:jvmTest :composeApp:desktopTest :composeApp:compileAndroidMain` passes after Tasks 2–5.

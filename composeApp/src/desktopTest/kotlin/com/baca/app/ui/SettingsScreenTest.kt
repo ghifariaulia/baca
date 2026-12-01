@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.baca.app.App
 import com.baca.shared.domain.Locator
@@ -95,7 +97,7 @@ class SettingsScreenTest {
                 )
             }
         }
-        rule.onNodeWithText("App").performClick()
+        rule.onNodeWithText("Library & shelves").performClick()
         rule.onNodeWithText("Choose folder").performClick()
         assertTrue(rule.onAllNodesWithText("Rescan").fetchSemanticsNodes().isEmpty(), "nothing to rescan without a folder")
 
@@ -227,5 +229,70 @@ class SettingsScreenTest {
         rule.onNodeWithText("About Baca").performClick()
         rule.onNodeWithText("Off").performScrollTo().performClick()
         assertEquals(false, s.loadAutoUpdateEnabled())
+    }
+
+    @Test
+    fun `library and shelves page manages shelves, validation, reorder, and book assignment`() {
+        val book1 = com.baca.shared.db.BookRow("h1", "Dune", "Frank Herbert", "/b/1.epub", "epub", null, 0L, 1L, false)
+        val book2 = com.baca.shared.db.BookRow("h2", "Dracula", "Bram Stoker", "/b/2.epub", "epub", null, 0L, 1L, false)
+        var shelves by mutableStateOf(listOf("Sci-Fi", "Classics"))
+        var books by mutableStateOf(
+            listOf(
+                LibraryBook(book1, null, shelves = listOf("Sci-Fi")),
+                LibraryBook(book2, null, shelves = emptyList()),
+            ),
+        )
+        rule.setContent {
+            AppTheme {
+                SettingsScreen(
+                    store = store(),
+                    onBack = {},
+                    books = books,
+                    shelves = shelves,
+                    onCreateShelf = { name -> shelves = shelves + name },
+                    onRenameShelf = { old, new -> shelves = shelves.map { if (it == old) new else it } },
+                    onDeleteShelf = { name -> shelves = shelves - name },
+                    onMoveShelf = { name, delta -> shelves = com.baca.shared.domain.moveShelf(shelves, name, delta) },
+                    onToggleBookShelf = { row, shelf ->
+                        books = books.map { lib ->
+                            if (lib.row.bookHash == row.bookHash) {
+                                lib.copy(shelves = com.baca.shared.domain.toggleBookShelf(lib.shelves, shelf))
+                            } else lib
+                        }
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithText("Library & shelves").performClick()
+        rule.onNodeWithText("2 books · Stored in Baca").assertExists()
+
+        // Blank & duplicate validation errors, then create new shelf
+        rule.onNodeWithText("+ New shelf").performScrollTo().performClick()
+        rule.onNodeWithText("Create").performClick()
+        rule.onNodeWithText("Enter a shelf name").assertExists()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("sci-fi")
+        rule.onNodeWithText("Create").performClick()
+        rule.onNodeWithText("A shelf with that name already exists").assertExists()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextClearance()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Favorites")
+        rule.onNodeWithText("Create").performClick()
+        assertEquals(listOf("Sci-Fi", "Classics", "Favorites"), shelves)
+
+        // Assign book to shelf via row tap
+        rule.onNodeWithText("Sci-Fi").performScrollTo().performClick()
+        rule.onNodeWithText("Books in Sci-Fi").assertExists()
+        rule.onNodeWithText("Dracula").performClick()
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf("Sci-Fi"), books[1].shelves)
+
+        // Reorder Classics up
+        rule.onNodeWithContentDescription("Move Classics up").performScrollTo().performClick()
+        assertEquals(listOf("Classics", "Sci-Fi", "Favorites"), shelves)
+
+        // Delete Classics with confirmation
+        rule.onNodeWithContentDescription("Delete Classics").performScrollTo().performClick()
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("Sci-Fi", "Favorites"), shelves)
     }
 }

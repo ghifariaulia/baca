@@ -9,6 +9,7 @@ import com.baca.shared.domain.loadAutoUpdateEnabled
 import com.baca.shared.domain.loadLastUpdateCheckAt
 import com.baca.shared.domain.loadShelves
 import com.baca.shared.domain.loadSkippedUpdateVersion
+import com.baca.shared.domain.moveShelf
 import com.baca.shared.domain.renameShelfEverywhere
 import com.baca.shared.domain.saveLastUpdateCheckAt
 import com.baca.shared.domain.saveShelves
@@ -651,6 +652,10 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                     )
                 }
                 Screen.Settings -> NavShell(NavItem.SETTINGS, navTo) {
+                    val shelves = remember(libraryTick) { store.loadShelves() }
+                    val libraryBooks = remember(libraryTick, folderBooks) {
+                        loadLibraryBooks(booksRepo, store, folderBooks, libraryFolder)
+                    }
                     SettingsScreen(
                         store = store,
                         appTheme = appTheme,
@@ -663,6 +668,38 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                         scanError = scanError,
                         onChooseLibraryFolder = pickLibraryFolder,
                         onRescan = { scanLibraryFolder() },
+                        books = libraryBooks,
+                        shelves = shelves,
+                        librarySort = librarySort,
+                        onLibrarySortChange = { choice ->
+                            librarySort = choice
+                            store.putLocal(LibrarySort.STORE_KEY, choice.key)
+                        },
+                        groupBySeries = groupBySeries,
+                        onToggleGroupBySeries = {
+                            groupBySeries = !groupBySeries
+                            store.putLocal("group_by_series", if (groupBySeries) "1" else "0")
+                        },
+                        onCreateShelf = { name ->
+                            store.saveShelves(addShelf(shelves, name))
+                            libraryTick++
+                        },
+                        onRenameShelf = { oldName, newName ->
+                            store.renameShelfEverywhere(oldName, newName, libraryBooks.map { it.row.bookHash })
+                            libraryTick++
+                        },
+                        onDeleteShelf = { name ->
+                            store.deleteShelfEverywhere(name, libraryBooks.map { it.row.bookHash })
+                            libraryTick++
+                        },
+                        onMoveShelf = { name, delta ->
+                            store.saveShelves(moveShelf(shelves, name, delta))
+                            libraryTick++
+                        },
+                        onToggleBookShelf = { row, shelf ->
+                            store.setBookShelves(row.bookHash, toggleBookShelf(store.bookShelves(row.bookHash), shelf))
+                            libraryTick++
+                        },
                         backupBusy = backupBusy,
                         backupMessage = backupMessage,
                         onCreateBackup = saveBackup,
@@ -671,22 +708,9 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                     )
                 }
                 Screen.Library -> {
-                    val books = remember(libraryTick, folderBooks) {
-                        val present = folderBooks
-                        booksRepo.visible().filter { row ->
-                            present == null || libraryFolder?.contains(row.path) != true || row.path in present
-                        }
-                    }
                     val shelves = remember(libraryTick) { store.loadShelves() }
-                    val library = books.map { row ->
-                        LibraryBook(
-                            row = row,
-                            progress = booksRepo.progressFor(row.bookHash),
-                            lastReadAt = booksRepo.lastReadAt(row.bookHash),
-                            finished = booksRepo.isFinished(row.bookHash),
-                            series = booksRepo.info(row.bookHash)?.meta?.series.orEmpty(),
-                            shelves = store.bookShelves(row.bookHash),
-                        )
+                    val library = remember(libraryTick, folderBooks) {
+                        loadLibraryBooks(booksRepo, store, folderBooks, libraryFolder)
                     }
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().weight(1f)) {
@@ -724,11 +748,11 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                 libraryTick++
                             },
                             onRenameShelf = { oldName, newName ->
-                                store.renameShelfEverywhere(oldName, newName, books.map { it.bookHash })
+                                store.renameShelfEverywhere(oldName, newName, library.map { it.row.bookHash })
                                 libraryTick++
                             },
                             onDeleteShelf = { name ->
-                                store.deleteShelfEverywhere(name, books.map { it.bookHash })
+                                store.deleteShelfEverywhere(name, library.map { it.row.bookHash })
                                 libraryTick++
                             },
                             onToggleFinished = { row ->
@@ -853,6 +877,25 @@ private fun openBookOf(row: BookRow, folder: LibraryFolder?, options: ParseOptio
 }
 
 private const val KEY_LIBRARY_FOLDER = "library_folder"
+
+private fun loadLibraryBooks(
+    booksRepo: DbBookRepository,
+    store: com.baca.shared.domain.reader.PositionStore,
+    folderBooks: Set<String>?,
+    libraryFolder: com.baca.app.reader.LibraryFolder?,
+): List<LibraryBook> =
+    booksRepo.visible()
+        .filter { row -> folderBooks == null || libraryFolder?.contains(row.path) != true || row.path in folderBooks }
+        .map { row ->
+            LibraryBook(
+                row = row,
+                progress = booksRepo.progressFor(row.bookHash),
+                lastReadAt = booksRepo.lastReadAt(row.bookHash),
+                finished = booksRepo.isFinished(row.bookHash),
+                series = booksRepo.info(row.bookHash)?.meta?.series.orEmpty(),
+                shelves = store.bookShelves(row.bookHash),
+            )
+        }
 
 /** Set once every EPUB title has been read by the current rule (bump the value to read them again). */
 private const val KEY_TITLES_READ = "titles_read"

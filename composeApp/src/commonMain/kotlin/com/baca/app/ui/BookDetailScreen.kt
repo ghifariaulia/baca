@@ -53,6 +53,7 @@ import com.baca.shared.db.BookRow
 import com.baca.shared.domain.AnnotationEntry
 import com.baca.shared.domain.ExportBook
 import com.baca.shared.domain.formatAnnotationsMarkdown
+import com.baca.shared.domain.validateShelfName
 import com.baca.shared.parser.BookInfo
 import okio.buffer
 
@@ -363,6 +364,7 @@ fun BookDetailScreen(
 
             if (newShelfOpen) {
                 NewShelfDialog(
+                    existingShelves = shelves,
                     onDismiss = { newShelfOpen = false },
                     onCreate = { name ->
                         onCreateShelf(name)
@@ -414,25 +416,37 @@ internal fun NewShelfDialog(
     initialName: String = "",
     title: String = "New shelf",
     confirmLabel: String = "Create",
+    existingShelves: List<String> = emptyList(),
+    excludingName: String? = null,
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
 ) {
     var shelfName by remember(initialName) { mutableStateOf(initialName) }
+    var attempted by remember(initialName) { mutableStateOf(false) }
+    val error = if (attempted) validateShelfName(existingShelves, shelfName, excluding = excludingName) else null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = shelfName,
-                onValueChange = { shelfName = it },
+                onValueChange = {
+                    shelfName = it
+                    attempted = false
+                },
                 label = { Text("Shelf name") },
+                isError = error != null,
+                supportingText = error?.let { msg -> { Text(msg) } },
                 singleLine = true,
             )
         },
         confirmButton = {
             TextButton(onClick = {
-                val trimmed = shelfName.trim()
-                if (trimmed.isNotEmpty()) onCreate(trimmed) else onDismiss()
+                attempted = true
+                val validationError = validateShelfName(existingShelves, shelfName, excluding = excludingName)
+                if (validationError == null) {
+                    onCreate(shelfName.trim())
+                }
             }) { Text(confirmLabel) }
         },
         dismissButton = {

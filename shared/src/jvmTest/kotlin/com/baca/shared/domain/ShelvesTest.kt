@@ -58,4 +58,27 @@ class ShelvesTest {
         assertEquals(listOf("Speculative"), store.bookShelves("h1"))
         assertEquals(emptyList(), store.bookShelves("h2"))
     }
+
+    @Test
+    fun `reorders, validates names, and counts books per shelf`() {
+        val shelves = listOf("Sci-Fi", "Favorites", "Classics")
+        assertEquals(listOf("Favorites", "Sci-Fi", "Classics"), moveShelf(shelves, "Favorites", -1))
+        assertEquals(shelves, moveShelf(shelves, "Sci-Fi", -1))
+        assertEquals(listOf("Sci-Fi", "Classics", "Favorites"), moveShelf(shelves, "Favorites", 1))
+
+        assertEquals("Enter a shelf name", validateShelfName(shelves, "   "))
+        assertEquals("A shelf with that name already exists", validateShelfName(shelves, "sci-fi"))
+        assertEquals(null, validateShelfName(shelves, "Sci-Fi", excluding = "Sci-Fi"))
+        assertEquals(null, validateShelfName(shelves, "History"))
+
+        val counts = shelfBookCounts(
+            shelves,
+            listOf(
+                listOf("sci-fi", "Favorites"),
+                listOf("Favorites"),
+                emptyList(),
+            ),
+        )
+        assertEquals(mapOf("Sci-Fi" to 1, "Favorites" to 2, "Classics" to 0), counts)
+    }
 }

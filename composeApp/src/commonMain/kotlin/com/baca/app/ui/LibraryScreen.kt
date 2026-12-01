@@ -354,6 +354,7 @@ private fun FilterChipRow(
 
     if (newShelfOpen) {
         NewShelfDialog(
+            existingShelves = shelves,
             onDismiss = { newShelfOpen = false },
             onCreate = { name ->
                 onCreateShelf(name)
@@ -367,6 +368,8 @@ private fun FilterChipRow(
             initialName = oldName,
             title = "Rename shelf",
             confirmLabel = "Save",
+            existingShelves = shelves,
+            excludingName = oldName,
             onDismiss = { renameTarget = null },
             onCreate = { newName ->
                 onRenameShelf(oldName, newName)
@@ -696,6 +699,7 @@ private fun BookShelvesDialog(
     )
     if (newShelfOpen) {
         NewShelfDialog(
+            existingShelves = allShelves,
             onDismiss = { newShelfOpen = false },
             onCreate = { name ->
                 onCreateShelf(name)
