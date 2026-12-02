@@ -97,7 +97,7 @@ class SettingsScreenTest {
                 )
             }
         }
-        rule.onNodeWithText("Library & shelves").performClick()
+        rule.onNodeWithText("Library").performClick()
         rule.onNodeWithText("Choose folder").performClick()
         assertTrue(rule.onAllNodesWithText("Rescan").fetchSemanticsNodes().isEmpty(), "nothing to rescan without a folder")
 
@@ -264,7 +264,7 @@ class SettingsScreenTest {
             }
         }
 
-        rule.onNodeWithText("Library & shelves").performClick()
+        rule.onNodeWithText("Library").performClick()
         rule.onNodeWithText("2 books · Stored in Baca").assertExists()
 
         // Blank & duplicate validation errors, then create new shelf

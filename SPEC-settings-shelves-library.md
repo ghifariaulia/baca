@@ -3,10 +3,10 @@
 Status: implemented
 
 ## Objective
-Give users a dedicated **Library & shelves** page inside **Settings** to manage custom shelves (create, rename, reorder, delete, assign books, and view book counts) and library configuration (library folder, rescan, default sort order, group by series, and library summary) in one place.
+Give users a dedicated **Library** page inside **Settings** to manage custom shelves (create, rename, reorder, delete, assign books, and view book counts) and library configuration (library folder, rescan, default sort order, group by series, and library summary) in one place.
 
 ### User Stories
-- As a reader, I can open **Settings → Library & shelves** to see a summary of my library, manage my library folder, and configure default sort order and series grouping.
+- As a reader, I can open **Settings → Library** to see a summary of my library, manage my library folder, and configure default sort order and series grouping.
 - As a reader, I can view all custom shelves with their book counts, create new shelves, rename or delete shelves (with confirmation), and reorder shelves (↑ / ↓).
 - As a reader, I can tap a shelf in Settings to open a checklist of all books in my library and assign/unassign multiple books to that shelf at once.
 - As a reader, when creating or renaming a shelf with a blank or duplicate name, I see an inline validation error instead of it failing silently.

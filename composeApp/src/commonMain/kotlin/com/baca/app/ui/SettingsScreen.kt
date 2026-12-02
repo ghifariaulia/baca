@@ -82,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** The pages behind the settings menu. */
 private enum class SettingsPage(val title: String, val caption: String, val icon: ImageVector) {
     APP("App", "App theme", Icons.Outlined.ColorLens),
-    LIBRARY("Library & shelves", "Shelves, folder, defaults", Icons.Outlined.AutoStories),
+    LIBRARY("Library", "Shelves, folder, defaults", Icons.Outlined.AutoStories),
     DISPLAY("Reading display", "Font, theme, spacing", Icons.Outlined.TextFields),
     BACKUP("Backup and restore", "Move to another device", Icons.Outlined.Backup),
     ABOUT("About Baca", "Version $APP_VERSION, updates", Icons.Outlined.Info),
