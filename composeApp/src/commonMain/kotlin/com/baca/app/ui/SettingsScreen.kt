@@ -64,16 +64,29 @@ import com.baca.app.reader.rememberBookStoreDir
 import com.baca.app.reader.rememberFontPicker
 import com.baca.shared.db.BookRow
 import com.baca.shared.domain.LibrarySort
+import com.baca.shared.domain.TTS_MAX
+import com.baca.shared.domain.TTS_MIN
+import com.baca.shared.domain.TTS_STEP
 import com.baca.shared.domain.USER_FONT_PREFIX
 import com.baca.shared.domain.UpdateStatus
 import com.baca.shared.domain.checkForUpdate
+import com.baca.shared.domain.clampTtsMultiplier
+import com.baca.shared.domain.formatTtsMultiplier
 import com.baca.shared.domain.loadAutoUpdateEnabled
 import com.baca.shared.domain.loadDisplay
+import com.baca.shared.domain.loadKeepScreenOn
+import com.baca.shared.domain.loadReopenLastBook
+import com.baca.shared.domain.loadTtsPitch
+import com.baca.shared.domain.loadTtsRate
 import com.baca.shared.domain.loadUserFonts
 import com.baca.shared.domain.reader.PositionStore
 import com.baca.shared.domain.resolveDisplayFont
 import com.baca.shared.domain.saveAutoUpdateEnabled
 import com.baca.shared.domain.saveDisplay
+import com.baca.shared.domain.saveKeepScreenOn
+import com.baca.shared.domain.saveReopenLastBook
+import com.baca.shared.domain.saveTtsPitch
+import com.baca.shared.domain.saveTtsRate
 import com.baca.shared.domain.shelfBookCounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,7 +94,7 @@ import kotlinx.coroutines.withContext
 
 /** The pages behind the settings menu. */
 private enum class SettingsPage(val title: String, val caption: String, val icon: ImageVector) {
-    APP("App", "App theme", Icons.Outlined.ColorLens),
+    APP("App", "Theme, startup, read aloud, updates", Icons.Outlined.ColorLens),
     LIBRARY("Library", "Shelves, folder, defaults", Icons.Outlined.AutoStories),
     DISPLAY("Reading display", "Font, theme, spacing", Icons.Outlined.TextFields),
     BACKUP("Backup and restore", "Move to another device", Icons.Outlined.Backup),
@@ -157,11 +170,82 @@ internal fun SettingsScreen(
         when (open) {
             null -> SettingsPage.entries.forEach { entry -> MenuRow(entry) { page = entry } }
             SettingsPage.APP -> {
+                var reopenLastBook by remember(store) { mutableStateOf(store.loadReopenLastBook()) }
+                var keepScreenOn by remember(store) { mutableStateOf(store.loadKeepScreenOn()) }
+                var ttsRate by remember(store) { mutableStateOf(store.loadTtsRate()) }
+                var ttsPitch by remember(store) { mutableStateOf(store.loadTtsPitch()) }
+                var autoCheck by remember(store) { mutableStateOf(store.loadAutoUpdateEnabled()) }
+
                 SettingsSection("APP THEME") {
                     SegmentedRow(
                         options = AppThemeChoice.entries.map { it.key to it.label },
                         selected = appTheme.key,
                     ) { key -> onAppThemeChange(AppThemeChoice.of(key)) }
+                }
+                SettingsSection("STARTUP") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Open Library", !reopenLastBook) {
+                            reopenLastBook = false
+                            store.saveReopenLastBook(false)
+                        }
+                        ChoiceChip("Reopen last book", reopenLastBook) {
+                            reopenLastBook = true
+                            store.saveReopenLastBook(true)
+                        }
+                    }
+                }
+                SettingsSection("READING") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Keep screen on: On", keepScreenOn) {
+                            keepScreenOn = true
+                            store.saveKeepScreenOn(true)
+                        }
+                        ChoiceChip("Off", !keepScreenOn) {
+                            keepScreenOn = false
+                            store.saveKeepScreenOn(false)
+                        }
+                    }
+                }
+                SettingsSection("READ ALOUD") {
+                    TtsStepperRow(
+                        label = "Speech rate",
+                        value = ttsRate,
+                        onDecrease = {
+                            ttsRate = clampTtsMultiplier(ttsRate - TTS_STEP)
+                            store.saveTtsRate(ttsRate)
+                        },
+                        onIncrease = {
+                            ttsRate = clampTtsMultiplier(ttsRate + TTS_STEP)
+                            store.saveTtsRate(ttsRate)
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TtsStepperRow(
+                        label = "Pitch",
+                        value = ttsPitch,
+                        onDecrease = {
+                            ttsPitch = clampTtsMultiplier(ttsPitch - TTS_STEP)
+                            store.saveTtsPitch(ttsPitch)
+                        },
+                        onIncrease = {
+                            ttsPitch = clampTtsMultiplier(ttsPitch + TTS_STEP)
+                            store.saveTtsPitch(ttsPitch)
+                        },
+                    )
+                }
+                SettingsSection("UPDATES") {
+                    Text("Check for updates on startup", style = Type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Auto-check: On", autoCheck) {
+                            autoCheck = true
+                            store.saveAutoUpdateEnabled(true)
+                        }
+                        ChoiceChip("Off", !autoCheck) {
+                            autoCheck = false
+                            store.saveAutoUpdateEnabled(false)
+                        }
+                    }
                 }
             }
             SettingsPage.LIBRARY -> {
@@ -209,17 +293,7 @@ internal fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            SettingsPage.ABOUT -> {
-                var autoCheck by remember(store) { mutableStateOf(store.loadAutoUpdateEnabled()) }
-                AboutContent(
-                    checkForUpdate = checkForUpdate,
-                    autoCheckEnabled = autoCheck,
-                    onAutoCheckChange = { enabled ->
-                        autoCheck = enabled
-                        store.saveAutoUpdateEnabled(enabled)
-                    },
-                )
-            }
+            SettingsPage.ABOUT -> AboutContent(checkForUpdate)
         }
     }
 }
@@ -274,6 +348,39 @@ private fun MenuRow(page: SettingsPage, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(page.title, style = Type.cardTitle)
             Text(page.caption, style = Type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TtsStepperRow(
+    label: String,
+    value: Float,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = Type.body)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(
+                onClick = onDecrease,
+                enabled = value > TTS_MIN + 0.01f,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text("−", fontWeight = FontWeight.Bold)
+            }
+            Text(formatTtsMultiplier(value), style = Type.body, fontWeight = FontWeight.Medium)
+            TextButton(
+                onClick = onIncrease,
+                enabled = value < TTS_MAX - 0.01f,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text("+", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

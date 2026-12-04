@@ -24,7 +24,7 @@ import com.baca.shared.domain.UpdateStatus
 import kotlinx.coroutines.launch
 
 /** Keep in step with the Android versionName and the desktop packageVersion. */
-internal const val APP_VERSION = "0.2.3"
+internal const val APP_VERSION = "0.2.4"
 
 private const val SOURCE_URL = "github.com/ghifariaulia/baca"
 
@@ -32,20 +32,11 @@ private const val SOURCE_URL = "github.com/ghifariaulia/baca"
 @Composable
 internal fun AboutContent(
     checkForUpdate: suspend () -> UpdateStatus,
-    autoCheckEnabled: Boolean = true,
-    onAutoCheckChange: (Boolean) -> Unit = {},
 ) {
     Column {
         SheetSection("VERSION") {
             AboutText("Baca $APP_VERSION")
             UpdateCheck(checkForUpdate)
-            Spacer(Modifier.height(12.dp))
-            AboutText("Automatic update check on launch")
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Auto-check: On", autoCheckEnabled) { onAutoCheckChange(true) }
-                ChoiceChip("Off", !autoCheckEnabled) { onAutoCheckChange(false) }
-            }
         }
         SheetSection("SOURCE") { AboutText(SOURCE_URL) }
         SheetSection("ACKNOWLEDGEMENTS") {

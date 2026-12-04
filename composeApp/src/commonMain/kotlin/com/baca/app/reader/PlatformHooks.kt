@@ -12,6 +12,10 @@ expect val hardwareReaderControlsSupported: Boolean
 @androidx.compose.runtime.Composable
 expect fun ApplyScreenBrightness(brightness: Float)
 
+/** Keeps the device screen awake while [enabled] (Android); clears on dispose. No-op on desktop. */
+@androidx.compose.runtime.Composable
+expect fun KeepScreenOn(enabled: Boolean)
+
 /** Registers a volume-key page-turn handler while [enabled] (Android). No-op on desktop. */
 @androidx.compose.runtime.Composable
 expect fun PlatformVolumeKeyHandler(enabled: Boolean, onTurn: (delta: Int) -> Unit)

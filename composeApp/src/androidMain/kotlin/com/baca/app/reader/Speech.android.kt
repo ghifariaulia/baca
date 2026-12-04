@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 @Composable
-actual fun rememberSpeech(language: String?): Speech? {
+actual fun rememberSpeech(language: String?, rate: Float, pitch: Float): Speech? {
     var ready by remember { mutableStateOf<AndroidSpeech?>(null) }
     DisposableEffect(language) {
         var engine: TextToSpeech? = null
@@ -31,6 +31,8 @@ actual fun rememberSpeech(language: String?): Speech? {
             language?.let { Locale.forLanguageTag(it) }
                 ?.takeIf { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
                 ?.let { tts.language = it }
+            tts.setSpeechRate(rate)
+            tts.setPitch(pitch)
             ready = AndroidSpeech(tts)
         }
         onDispose {
@@ -38,6 +40,9 @@ actual fun rememberSpeech(language: String?): Speech? {
             engine?.stop()
             engine?.shutdown()
         }
+    }
+    androidx.compose.runtime.LaunchedEffect(ready, rate, pitch) {
+        ready?.setVoiceOptions(rate, pitch)
     }
     return ready
 }
@@ -65,6 +70,11 @@ private class AndroidSpeech(private val tts: TextToSpeech) : Speech {
 
     private fun finish(id: String) {
         waiting.remove(id)?.takeIf { it.isActive }?.resume(Unit)
+    }
+
+    fun setVoiceOptions(rate: Float, pitch: Float) {
+        tts.setSpeechRate(rate)
+        tts.setPitch(pitch)
     }
 
     override fun start(title: String, onExternalStop: () -> Unit) {

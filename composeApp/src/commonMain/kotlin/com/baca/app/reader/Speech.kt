@@ -19,4 +19,4 @@ interface Speech {
  * or null where there is none: until Android's engine is ready, without one, and on Windows and Linux.
  */
 @Composable
-expect fun rememberSpeech(language: String?): Speech?
+expect fun rememberSpeech(language: String?, rate: Float = 1.0f, pitch: Float = 1.0f): Speech?

@@ -216,6 +216,9 @@ import com.baca.shared.domain.reader.resolveFootnote
 import com.baca.shared.domain.reader.indexOfChapter
 import com.baca.shared.domain.reader.Viewport
 import com.baca.shared.domain.decodeDisplay
+import com.baca.shared.domain.loadKeepScreenOn
+import com.baca.shared.domain.loadTtsPitch
+import com.baca.shared.domain.loadTtsRate
 import com.baca.shared.domain.loadDisplay
 import com.baca.shared.domain.saveDisplay
 import com.baca.shared.domain.tapPageDelta
@@ -275,7 +278,11 @@ fun ReaderScreen(
     /** A setting that changes how the book is read (colour scheme, direction, CSS, replacements) changed: read it again under [ParseOptions]. */
     onOptionsChange: (ParseOptions) -> Unit = {},
     /** the voice Read aloud speaks with; none hides it */
-    speech: Speech? = rememberSpeech(book.language),
+    speech: Speech? = rememberSpeech(
+        book.language,
+        rate = remember(store) { store.loadTtsRate() },
+        pitch = remember(store) { store.loadTtsPitch() },
+    ),
     /** credits a page (or spread) once it is turned away from, for reading stats; null keeps no stats */
     onPageRead: (suspend (PageReading) -> PageOutcome)? = null,
 ) {
@@ -680,6 +687,7 @@ fun ReaderScreen(
         // The page keeps the room they take when shown, so hiding them never re-paginates.
         FullScreen(enabled = display.fullScreen && !barsVisible)
         ApplyScreenBrightness(display.brightness)
+        KeepScreenOn(remember(store) { store.loadKeepScreenOn() })
         PlatformVolumeKeyHandler(enabled = display.volumeKeysTurnPages) { pageTurn(it) }
         BoxWithConstraints(
             Modifier.fillMaxSize().windowInsetsPadding(stableReaderInsets(display.fullScreen)),

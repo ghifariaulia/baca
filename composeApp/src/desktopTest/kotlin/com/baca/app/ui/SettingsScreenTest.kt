@@ -12,6 +12,10 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.baca.app.App
 import com.baca.shared.domain.Locator
 import com.baca.shared.domain.loadAutoUpdateEnabled
+import com.baca.shared.domain.loadKeepScreenOn
+import com.baca.shared.domain.loadReopenLastBook
+import com.baca.shared.domain.loadTtsPitch
+import com.baca.shared.domain.loadTtsRate
 import com.baca.shared.domain.reader.PositionStore
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -219,15 +223,28 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `about toggles automatic update check preference`() {
+    fun `app settings toggles startup, keep screen on, tts defaults, and auto-update`() {
         val s = store()
         rule.setContent {
             AppTheme {
                 SettingsScreen(store = s, onBack = {})
             }
         }
-        rule.onNodeWithText("About Baca").performClick()
-        rule.onNodeWithText("Off").performScrollTo().performClick()
+        rule.onNodeWithText("App").performClick()
+
+        rule.onNodeWithText("Reopen last book").performScrollTo().performClick()
+        assertEquals(true, s.loadReopenLastBook())
+
+        rule.onAllNodesWithText("Off")[0].performScrollTo().performClick()
+        assertEquals(false, s.loadKeepScreenOn())
+
+        rule.onAllNodesWithText("+")[0].performScrollTo().performClick()
+        assertEquals(1.1f, s.loadTtsRate())
+
+        rule.onAllNodesWithText("−")[1].performScrollTo().performClick()
+        assertEquals(0.9f, s.loadTtsPitch())
+
+        rule.onAllNodesWithText("Off")[1].performScrollTo().performClick()
         assertEquals(false, s.loadAutoUpdateEnabled())
     }
 

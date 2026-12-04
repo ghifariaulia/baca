@@ -6,13 +6,14 @@ import kotlinx.coroutines.runInterruptible
 
 // macOS's `say` speaks with the system voice; Windows and Linux have no voice we can count on being there
 @Composable
-actual fun rememberSpeech(language: String?): Speech? =
-    if (System.getProperty("os.name").startsWith("Mac")) MacSpeech else null
+actual fun rememberSpeech(language: String?, rate: Float, pitch: Float): Speech? =
+    if (System.getProperty("os.name").startsWith("Mac")) MacSpeech(rate) else null
 
-private object MacSpeech : Speech {
+private class MacSpeech(private val rate: Float) : Speech {
     override suspend fun say(text: String) {
         // the text goes in on stdin, so a sentence starting with "-" isn't read as an option
-        val process = ProcessBuilder("say", "-f", "-").start()
+        val wpm = (175f * rate).toInt().coerceIn(80, 400).toString()
+        val process = ProcessBuilder("say", "-r", wpm, "-f", "-").start()
         try {
             process.outputStream.bufferedWriter().use { it.write(text) }
             runInterruptible(Dispatchers.IO) { process.waitFor() }

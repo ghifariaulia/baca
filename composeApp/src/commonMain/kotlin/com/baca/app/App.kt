@@ -5,8 +5,10 @@ import com.baca.shared.domain.addShelf
 import com.baca.shared.domain.bookShelves
 import com.baca.shared.domain.checkForUpdate
 import com.baca.shared.domain.deleteShelfEverywhere
+import com.baca.shared.domain.lastUnfinishedBook
 import com.baca.shared.domain.loadAutoUpdateEnabled
 import com.baca.shared.domain.loadLastUpdateCheckAt
+import com.baca.shared.domain.loadReopenLastBook
 import com.baca.shared.domain.loadShelves
 import com.baca.shared.domain.loadSkippedUpdateVersion
 import com.baca.shared.domain.moveShelf
@@ -348,6 +350,20 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                 // doesn't exist on desktop (that's kotlinx-coroutines-android)
                 openingTitle = null
                 book?.let { screenState = Screen.Reader(it) }
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            if (initialBookPath == null && store.loadReopenLastBook()) {
+                val target = withContext(Dispatchers.IO) {
+                    lastUnfinishedBook(
+                        booksRepo.visible(),
+                        progressOf = { booksRepo.progressFor(it) },
+                        lastReadOf = { booksRepo.lastReadAt(it) },
+                        isFinishedOf = { booksRepo.isFinished(it) },
+                    )
+                }
+                if (target != null) openAsync(target)
             }
         }
 

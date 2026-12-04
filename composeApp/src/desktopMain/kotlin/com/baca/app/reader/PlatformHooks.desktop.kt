@@ -15,6 +15,11 @@ actual fun ApplyScreenBrightness(brightness: Float) {
 }
 
 @androidx.compose.runtime.Composable
+actual fun KeepScreenOn(enabled: Boolean) {
+    // desktop windows do not manage mobile screen-wake flags
+}
+
+@androidx.compose.runtime.Composable
 actual fun PlatformVolumeKeyHandler(enabled: Boolean, onTurn: (delta: Int) -> Unit) {
     // desktop does not intercept hardware volume keys
 }

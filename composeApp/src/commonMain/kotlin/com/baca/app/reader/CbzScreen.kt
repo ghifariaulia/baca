@@ -107,6 +107,7 @@ import com.baca.shared.domain.reader.PositionStore
 import com.baca.shared.parser.CbzBook
 import com.baca.shared.domain.AnnotationEntry
 import com.baca.shared.domain.FixedAnchorDto
+import com.baca.shared.domain.loadKeepScreenOn
 import com.baca.shared.domain.loadDisplay
 import com.baca.shared.domain.saveDisplay
 import kotlinx.coroutines.launch
@@ -244,6 +245,7 @@ fun CbzScreen(
     ) {
         FullScreen(enabled = display.fullScreen && !barsVisible)
         ApplyScreenBrightness(display.brightness)
+        KeepScreenOn(remember(store) { store.loadKeepScreenOn() })
         PlatformVolumeKeyHandler(enabled = display.volumeKeysTurnPages) { turn(it) }
         LaunchedEffect(Unit) { focusRequester.requestFocus() }
         PlatformBackHandler {

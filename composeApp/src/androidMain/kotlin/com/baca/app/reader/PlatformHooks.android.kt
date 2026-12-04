@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.app.Activity
 import android.net.Uri
+import android.view.WindowManager
 import com.baca.shared.domain.reader.webDictionaryUrl
 import java.io.File
 import androidx.compose.runtime.Composable
@@ -35,6 +36,22 @@ actual fun ApplyScreenBrightness(brightness: Float) {
                 lp.screenBrightness = -1f
                 window.attributes = lp
             }
+        }
+    }
+}
+
+@Composable
+actual fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    androidx.compose.runtime.DisposableEffect(enabled) {
+        val window = (view.context as? Activity)?.window
+        if (window != null && enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else if (window != null) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 }
