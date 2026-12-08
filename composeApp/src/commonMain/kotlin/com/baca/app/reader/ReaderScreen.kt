@@ -44,9 +44,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-import kotlinx.coroutines.sync.withLock
-
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.Job
 
 import kotlinx.coroutines.coroutineScope
 
@@ -63,8 +61,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
-
-import androidx.compose.animation.core.FastOutLinearInEasing
 
 import androidx.compose.animation.core.Animatable
 
@@ -528,47 +524,49 @@ fun ReaderScreen(
         }
     }
 
-    // Page turns slide when enabled: the page moves out toward the turn and fades, the next
-    // one slides in from the other side. By default page turns are instant.
+    // Page turns slide in when enabled: turning swaps to the new page immediately and glides it
+    // in from the turn side without fading through blank. By default page turns are instant.
     val pageShift = remember { Animatable(0f) }
     val pageAlpha = remember { Animatable(1f) }
-    val turnLock = remember { Mutex() }
+    var turnJob by remember { mutableStateOf<Job?>(null) }
     var pageWidthPx by remember { mutableIntStateOf(0) }
     val currentDisplay by rememberUpdatedState(display)
 
     val pageTurn: (Int) -> Unit = { delta ->
         barsVisible = false
-        scope.launch {
-            turnLock.withLock {
-                if (scrolled) {
-                    // the list follows the page; nothing slides
-                    if (session.canTurn(delta)) session.turnPage(delta)
-                    return@withLock
-                }
-                if (!session.canTurn(delta)) {
-                    if (currentDisplay.pageTurnAnimation) pageShift.animateTo(0f, spring())
-                    else pageShift.snapTo(0f)
-                    return@withLock
-                }
-                if (!currentDisplay.pageTurnAnimation) {
+        turnJob?.cancel()
+        turnJob = scope.launch {
+            if (scrolled) {
+                // the list follows the page; nothing slides
+                if (session.canTurn(delta)) session.turnPage(delta)
+                return@launch
+            }
+            if (!session.canTurn(delta)) {
+                if (currentDisplay.pageTurnAnimation) {
+                    coroutineScope {
+                        launch { pageShift.animateTo(0f, spring()) }
+                        launch { pageAlpha.animateTo(1f, tween(TURN_MS)) }
+                    }
+                } else {
                     pageShift.snapTo(0f)
                     pageAlpha.snapTo(1f)
-                    session.turnPage(delta * columns)
-                    return@withLock
                 }
-                // next page: content leaves to the left, to the right in a book read right to left
-                val toward = (if (delta > 0) -1f else 1f) * (if (book.pageRtl) -1f else 1f)
-                val travel = maxOf(abs(pageShift.value), pageWidthPx * TURN_TRAVEL)
-                coroutineScope {
-                    launch { pageShift.animateTo(toward * travel, tween(TURN_MS, easing = FastOutLinearInEasing)) }
-                    launch { pageAlpha.animateTo(0f, tween(TURN_MS)) }
-                }
+                return@launch
+            }
+            if (!currentDisplay.pageTurnAnimation) {
+                pageShift.snapTo(0f)
+                pageAlpha.snapTo(1f)
                 session.turnPage(delta * columns)
-                pageShift.snapTo(-toward * pageWidthPx * TURN_TRAVEL)
-                coroutineScope {
-                    launch { pageShift.animateTo(0f, tween(TURN_MS, easing = LinearOutSlowInEasing)) }
-                    launch { pageAlpha.animateTo(1f, tween(TURN_MS)) }
-                }
+                return@launch
+            }
+            // next page enters from the right (from the left in an RTL book)
+            val toward = (if (delta > 0) -1f else 1f) * (if (book.pageRtl) -1f else 1f)
+            session.turnPage(delta * columns)
+            pageShift.snapTo(-toward * pageWidthPx * TURN_TRAVEL)
+            pageAlpha.snapTo(TURN_START_ALPHA)
+            coroutineScope {
+                launch { pageShift.animateTo(0f, tween(TURN_MS, easing = LinearOutSlowInEasing)) }
+                launch { pageAlpha.animateTo(1f, tween(TURN_MS, easing = LinearOutSlowInEasing)) }
             }
         }
     }
@@ -585,9 +583,17 @@ fun ReaderScreen(
             else -> 0
         }
         if (delta == 0) {
-            scope.launch {
-                if (currentDisplay.pageTurnAnimation) pageShift.animateTo(0f, spring())
-                else pageShift.snapTo(0f)
+            turnJob?.cancel()
+            turnJob = scope.launch {
+                if (currentDisplay.pageTurnAnimation) {
+                    coroutineScope {
+                        launch { pageShift.animateTo(0f, spring()) }
+                        launch { pageAlpha.animateTo(1f, tween(TURN_MS)) }
+                    }
+                } else {
+                    pageShift.snapTo(0f)
+                    pageAlpha.snapTo(1f)
+                }
             }
         } else {
             pageTurn(delta)
@@ -945,6 +951,14 @@ fun ReaderScreen(
                                         onDragStart = {
                                             velocity.resetTracking()
                                             totalDrag = 0f
+                                            turnJob?.cancel()
+                                            turnJob = null
+                                            if (currentDisplay.pageTurnAnimation) {
+                                                scope.launch {
+                                                    pageShift.snapTo(0f)
+                                                    pageAlpha.snapTo(1f)
+                                                }
+                                            }
                                         },
                                         onDragEnd = { currentSwipeEnded(totalDrag, velocity.calculateVelocity().x) },
                                         onDragCancel = { currentSwipeEnded(0f, 0f) },
@@ -953,7 +967,12 @@ fun ReaderScreen(
                                         change.consume()
                                         totalDrag += dragAmount
                                         if (currentDisplay.pageTurnAnimation) {
-                                            scope.launch { pageShift.snapTo(totalDrag) }
+                                            val width = pageWidthPx.coerceAtLeast(1)
+                                            val dragAlpha = (1f - abs(totalDrag) / width * 0.15f).coerceIn(0.85f, 1f)
+                                            scope.launch {
+                                                pageShift.snapTo(totalDrag)
+                                                pageAlpha.snapTo(dragAlpha)
+                                            }
                                         }
                                     }
                                 }
@@ -2364,10 +2383,11 @@ private suspend fun AwaitPointerEventScope.awaitUp(pass: PointerEventPass): Poin
     }
 }
 
-private const val TURN_MS = 160
+private const val TURN_MS = 180
 internal const val BARS_AUTO_HIDE_MS = 3_000L
-// how far (fraction of page width) a turning page slides while it fades
-private const val TURN_TRAVEL = 0.3f
+// how far (fraction of page width) an incoming page glides in, and its starting opacity
+private const val TURN_TRAVEL = 0.22f
+private const val TURN_START_ALPHA = 0.35f
 private const val SWIPE_FRACTION = 0.2f
 private const val FLING_VELOCITY = 800f // px/s
 
