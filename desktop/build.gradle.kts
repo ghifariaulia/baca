@@ -13,6 +13,9 @@ dependencies {
     implementation(project(":shared"))
 }
 
+val appVersion = "0.2.6"
+val macPackageVersion = "1.0.15"
+
 compose.desktop.application {
     mainClass = "com.baca.desktop.MainKt"
 
@@ -25,10 +28,10 @@ compose.desktop.application {
         fileAssociation("application/epub+zip", "epub", "EPUB book")
         fileAssociation("application/x-fictionbook+xml", "fb2", "FictionBook")
         fileAssociation("application/vnd.comicbook+zip", "cbz", "Comic book archive")
-        packageVersion = "0.2.6"
+        packageVersion = appVersion
         macOS {
             // macOS rejects app versions whose first number is 0
-            packageVersion = "1.0.15"
+            packageVersion = macPackageVersion
             iconFile.set(project.file("icons/baca.icns"))
         }
         windows {
@@ -37,5 +40,14 @@ compose.desktop.application {
         linux {
             iconFile.set(project.file("icons/baca.png"))
         }
+    }
+}
+
+tasks.matching { it.name == "packageDmg" }.configureEach {
+    val outDir = layout.buildDirectory.dir("compose/binaries/main/dmg")
+    doLast {
+        val dir = outDir.get().asFile
+        val src = dir.resolve("Baca-$macPackageVersion.dmg")
+        if (src.exists()) src.copyTo(dir.resolve("Baca-$appVersion.dmg"), overwrite = true)
     }
 }

@@ -41,6 +41,16 @@ android {
     }
 }
 
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    val version = android.defaultConfig.versionName
+    val outDir = layout.buildDirectory.dir("outputs/apk/release")
+    doLast {
+        val dir = outDir.get().asFile
+        val src = dir.resolve("android-release.apk")
+        if (src.exists()) src.copyTo(dir.resolve("Baca-$version.apk"), overwrite = true)
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
