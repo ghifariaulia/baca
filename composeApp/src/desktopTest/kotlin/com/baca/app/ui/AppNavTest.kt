@@ -53,4 +53,27 @@ class AppNavTest {
         rule.setContent { Box(Modifier.fillMaxSize()) { App(newDb()) } }
         walkMenu()
     }
+
+    @Test
+    fun `back from book details opened inside reader returns to the book`() {
+        val bytes = javaClass.classLoader.getResourceAsStream("books/frankenstein.epub")!!.readBytes()
+        val path = okio.FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "nav-detail-back.epub"
+        okio.FileSystem.SYSTEM.write(path) { write(bytes) }
+        rule.setContent { Box(Modifier.size(1000.dp, 700.dp)) { App(newDb(), initialBookPath = path.toString()) } }
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("Frankenstein", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Book details").performClick()
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("Continue reading").fetchSemanticsNodes().isNotEmpty() ||
+                rule.onAllNodesWithText("Start reading").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("Continue reading").fetchSemanticsNodes().isEmpty() &&
+                rule.onAllNodesWithText("Start reading").fetchSemanticsNodes().isEmpty() &&
+                rule.onAllNodesWithText("Frankenstein", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Display settings").fetchSemanticsNode()
+    }
 }

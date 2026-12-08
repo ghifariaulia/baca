@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 
 
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
@@ -204,6 +205,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baca.app.ui.readerFonts
@@ -518,8 +520,9 @@ fun ReaderScreen(
     var barsShowTick by remember { mutableIntStateOf(0) }
     var panelOpen by remember { mutableStateOf(false) }
     var seeking by remember { mutableStateOf(false) }
-    LaunchedEffect(barsVisible, barsShowTick, sheet, panelOpen, editing, fullPicture, selection, seeking) {
-        if (barsVisible && sheet == SheetKind.NONE && !panelOpen && editing == null && fullPicture == null && selection == null && !seeking) {
+    var overflowOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(barsVisible, barsShowTick, sheet, panelOpen, editing, fullPicture, selection, seeking, overflowOpen) {
+        if (barsVisible && sheet == SheetKind.NONE && !panelOpen && editing == null && fullPicture == null && selection == null && !seeking && !overflowOpen) {
             kotlinx.coroutines.delay(BARS_AUTO_HIDE_MS)
             barsVisible = false
         }
@@ -730,16 +733,15 @@ fun ReaderScreen(
                     enter = fadeIn() + slideInVertically { -it },
                     exit = fadeOut() + slideOutVertically { -it },
                 ) {
-                Box(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                        // the status bar shows with this bar; in full screen the page's padding left it out
-                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
-                        .padding(horizontal = 4.dp).height(56.dp),
-                ) {
+                val barModifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                    // the status bar shows with this bar; in full screen the page's padding left it out
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
+                    .padding(horizontal = 4.dp).height(56.dp)
+                val barTitle = book.title.ifBlank { com.baca.shared.AppInfo.name }
+                val leftActions: @Composable () -> Unit = {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterStart),
                     ) {
                         IconButton(onClick = onBack) {
                             androidx.compose.material3.Icon(
@@ -756,7 +758,7 @@ fun ReaderScreen(
                                 tint = if (marked) accent else MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        if (isDesktop && speech != null) {
+                        if (speech != null) {
                             IconButton(onClick = { reading = !reading }) {
                                 androidx.compose.material3.Icon(
                                     imageVector = Icons.Filled.RecordVoiceOver,
@@ -766,21 +768,11 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    Text(
-                        book.title.ifBlank { com.baca.shared.AppInfo.name },
-                        style = Type.body,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        // centred on the bar, clear of the widest group of buttons either side (three of 48dp)
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = TITLE_SIDE_ROOM),
-                    )
+                }
+                val rightActions: @Composable () -> Unit = {
                     Row(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
                         if (isDesktop) {
                             IconButton(onClick = {
@@ -818,7 +810,6 @@ fun ReaderScreen(
                                 }
                             }
                         } else {
-                            var overflowOpen by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { overflowOpen = true }) {
                                     androidx.compose.material3.Icon(
@@ -827,26 +818,57 @@ fun ReaderScreen(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                DropdownMenu(
+                                    expanded = overflowOpen,
+                                    onDismissRequest = { overflowOpen = false },
+                                    offset = DpOffset(x = (-8).dp, y = 4.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 6.dp,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.widthIn(min = 188.dp),
+                                ) {
                                     DropdownMenuItem(
-                                        text = { Text("Search") },
+                                        text = {
+                                            Text(
+                                                "Search",
+                                                style = Type.body,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            androidx.compose.material3.Icon(
+                                                imageVector = Icons.Filled.Search,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                                         onClick = {
                                             overflowOpen = false
                                             sheet = if (sheet == SheetKind.SEARCH) SheetKind.NONE else SheetKind.SEARCH
                                         },
                                     )
-                                    if (speech != null) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (reading) "Stop reading aloud" else "Read aloud") },
-                                            onClick = {
-                                                overflowOpen = false
-                                                reading = !reading
-                                            },
-                                        )
-                                    }
                                     if (onBookDetails != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Book details") },
+                                            text = {
+                                                Text(
+                                                    "Book details",
+                                                    style = Type.body,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                androidx.compose.material3.Icon(
+                                                    imageVector = Icons.Outlined.Info,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                                             onClick = {
                                                 overflowOpen = false
                                                 onBookDetails()
@@ -856,6 +878,29 @@ fun ReaderScreen(
                                 }
                             }
                         }
+                    }
+                }
+                if (isDesktop) {
+                    Box(barModifier) {
+                        Box(Modifier.align(Alignment.CenterStart)) { leftActions() }
+                        ReaderTopBarTitle(
+                            title = barTitle,
+                            // centred on the bar, clear of the widest group of buttons either side (four of 48dp on desktop)
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = TITLE_SIDE_ROOM),
+                        )
+                        Box(Modifier.align(Alignment.CenterEnd)) { rightActions() }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = barModifier,
+                    ) {
+                        leftActions()
+                        ReaderTopBarTitle(
+                            title = barTitle,
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                        )
+                        rightActions()
                     }
                 }
                 }
@@ -2343,8 +2388,8 @@ private fun reflowSettingsOf(display: DisplaySettings, density: Density): Reflow
 // LibreraX's top and bottom padding: 4 CSS px for each percent of side padding
 private val PADDING_BAND = 4.dp
 
-/** Each side of the top bar's title: the room the right-hand buttons (search, contents, Aa) take, and a little more. */
-private val TITLE_SIDE_ROOM = 152.dp
+/** Each side of the desktop top bar's title: clears the widest button group (four 48dp buttons on the right). */
+private val TITLE_SIDE_ROOM = 200.dp
 
 // the text column on a wide window
 private val DESKTOP_COLUMN = 680.dp

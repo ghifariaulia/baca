@@ -251,22 +251,21 @@ fun CbzScreen(
         PlatformBackHandler {
             if (sheet != null) sheet = null else onBack()
         }
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isDesktop = maxWidth >= 900.dp
             AnimatedVisibility(
                 visible = barsVisible,
                 modifier = Modifier.align(Alignment.TopCenter).zIndex(1f),
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
             ) {
-                Box(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                        .padding(horizontal = 4.dp).height(56.dp),
-                ) {
+                val barModifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 4.dp).height(56.dp)
+                val leftActions: @Composable () -> Unit = {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterStart),
                     ) {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -284,20 +283,11 @@ fun CbzScreen(
                             )
                         }
                     }
-                    Text(
-                        book.title,
-                        style = Type.body,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp),
-                    )
+                }
+                val rightActions: @Composable () -> Unit = {
                     Row(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
                         if (isPdf) {
                             IconButton(onClick = {
@@ -333,6 +323,28 @@ fun CbzScreen(
                                 modifier = Modifier.semantics { contentDescription = "Display settings" },
                             )
                         }
+                    }
+                }
+                if (isDesktop) {
+                    Box(barModifier) {
+                        Box(Modifier.align(Alignment.CenterStart)) { leftActions() }
+                        ReaderTopBarTitle(
+                            title = book.title,
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 152.dp),
+                        )
+                        Box(Modifier.align(Alignment.CenterEnd)) { rightActions() }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = barModifier,
+                    ) {
+                        leftActions()
+                        ReaderTopBarTitle(
+                            title = book.title,
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                        )
+                        rightActions()
                     }
                 }
             }

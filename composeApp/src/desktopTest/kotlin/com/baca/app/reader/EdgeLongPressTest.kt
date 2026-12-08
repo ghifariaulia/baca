@@ -34,9 +34,9 @@ class EdgeLongPressTest {
                 ReaderScreen(book, path.toString(), "hash", EdgeTestStore(), onBack = {})
             }
         }
-        fun pageLabel() = rule.onAllNodesWithText("Page ", substring = true).fetchSemanticsNodes()
+        fun pageLabel() = rule.onAllNodesWithText("Pages left:", substring = true).fetchSemanticsNodes()
             .single().config[SemanticsProperties.Text].joinToString()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Page ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Pages left:", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         val before = pageLabel()

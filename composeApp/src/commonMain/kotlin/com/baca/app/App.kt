@@ -143,7 +143,7 @@ private sealed class Screen {
     data object Bookmarks : Screen()
     data object Stats : Screen()
     data object Settings : Screen()
-    data class Detail(val row: BookRow) : Screen()
+    data class Detail(val row: BookRow, val returnToReader: Reader? = null) : Screen()
     data class Reader(
         val book: OpenBook,
         val jump: AnchorJump? = null,
@@ -448,7 +448,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
         // Back: the add-books sheet closes first; other screens return to the
         // library (the readers handle Back themselves); the library exits
         PlatformBackHandler(enabled = screenState != Screen.Library && screenState !is Screen.Reader) {
-            screenState = Screen.Library
+            screenState = (screenState as? Screen.Detail)?.returnToReader ?: Screen.Library
         }
         PlatformBackHandler(enabled = addSheetOpen && screenState == Screen.Library) { addSheetOpen = false }
         // the screens with the bottom nav let it fill the navigation bar's area, so it doesn't float above it
@@ -487,7 +487,9 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                         libraryTick++
                                     },
                                     onBookDetails = {
-                                        booksRepo.byHash(book.bookHash)?.let { screenState = Screen.Detail(it) }
+                                        booksRepo.byHash(book.bookHash)?.let {
+                                            screenState = Screen.Detail(it, returnToReader = current.copy(jump = null, page = null))
+                                        }
                                         libraryTick++
                                     },
                                     openContents = openContents,
@@ -627,7 +629,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                 if (savedCover != null) {
                                     com.baca.app.ui.invalidateCoverCache(savedCover)
                                     booksRepo.updateMetadata(current.row.bookHash, current.row.title, current.row.author, savedCover)
-                                    booksRepo.byHash(current.row.bookHash)?.let { screenState = Screen.Detail(it) }
+                                    booksRepo.byHash(current.row.bookHash)?.let { screenState = current.copy(row = it) }
                                     libraryTick++
                                 }
                             }
@@ -639,8 +641,12 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                         lastReadAt = lastRead,
                         addedAt = current.row.addedAt,
                         sizeBytes = sizeBytes,
-                        onBack = { screenState = Screen.Library },
-                        onContinue = { openAsync(current.row, returnToDetail = true) },
+                        onBack = { screenState = current.returnToReader ?: Screen.Library },
+                        onContinue = {
+                            val backToReader = current.returnToReader
+                            if (backToReader != null) screenState = backToReader
+                            else openAsync(current.row, returnToDetail = true)
+                        },
                         onRemove = {
                             booksRepo.tombstone(current.row.bookHash)
                             screenState = Screen.Library
@@ -671,7 +677,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                             booksRepo.updateMetadata(current.row.bookHash, title, newAuthor, current.row.coverPath)
                             val baseInfo = booksRepo.info(current.row.bookHash) ?: info ?: com.baca.shared.parser.BookInfo()
                             booksRepo.setInfo(current.row.bookHash, baseInfo.copy(meta = baseInfo.meta.copy(series = newSeries)))
-                            booksRepo.byHash(current.row.bookHash)?.let { screenState = Screen.Detail(it) }
+                            booksRepo.byHash(current.row.bookHash)?.let { screenState = current.copy(row = it) }
                             libraryTick++
                         },
                         onChangeCover = pickCover,
