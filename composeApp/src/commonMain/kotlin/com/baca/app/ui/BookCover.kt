@@ -13,7 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,8 +30,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baca.app.reader.decodeImageBytes
 import com.baca.shared.db.BookRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toPath
+
+private const val MAX_CACHED_COVERS = 120
+
+private object CoverBitmapCache {
+    private val map = LinkedHashMap<String, ImageBitmap>(64, 0.75f, true)
+
+    @Synchronized
+    fun get(path: String): ImageBitmap? = map[path]
+
+    @Synchronized
+    fun put(path: String, bitmap: ImageBitmap) {
+        map[path] = bitmap
+        while (map.size > MAX_CACHED_COVERS) {
+            val eldest = map.entries.iterator().next().key
+            map.remove(eldest)
+        }
+    }
+
+    @Synchronized
+    fun remove(path: String) {
+        map.remove(path)
+    }
+}
+
+internal fun invalidateCoverCache(path: String) {
+    CoverBitmapCache.remove(path)
+}
 
 private val fallbackPalette = listOf(
     Color(0xFF7A2F3B), // maroon
@@ -47,14 +77,34 @@ private val fallbackPalette = listOf(
  */
 @Composable
 fun BookCover(row: BookRow, width: Dp = 104.dp, modifier: Modifier = Modifier, fillWidth: Boolean = false) {
-    val bitmap: ImageBitmap? = remember(row.coverPath) {
-        row.coverPath?.let { runCatching { decodeImageBytes(FileSystem.SYSTEM.read(it.toPath()) { readByteArray() }) }.getOrNull() }
+    val coverPath = row.coverPath
+    val bitmap: ImageBitmap? by produceState(
+        initialValue = coverPath?.let { CoverBitmapCache.get(it) },
+        key1 = coverPath,
+    ) {
+        if (coverPath == null) {
+            value = null
+            return@produceState
+        }
+        val cached = CoverBitmapCache.get(coverPath)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching { decodeImageBytes(FileSystem.SYSTEM.read(coverPath.toPath()) { readByteArray() }) }.getOrNull()
+        }
+        if (decoded != null) {
+            CoverBitmapCache.put(coverPath, decoded)
+        }
+        value = decoded
     }
     val height = width * 3 / 2
     val sizedModifier = if (fillWidth) modifier.fillMaxWidth().aspectRatio(2f / 3f) else modifier.size(width, height)
-    if (bitmap != null) {
+    val currentBitmap = bitmap
+    if (currentBitmap != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = currentBitmap,
             contentDescription = row.title,
             contentScale = ContentScale.Crop,
             modifier = sizedModifier.clip(RoundedCornerShape(6.dp)),

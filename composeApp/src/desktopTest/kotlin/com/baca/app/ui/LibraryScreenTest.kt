@@ -104,7 +104,7 @@ class LibraryScreenTest {
         // tap the grid title cell; 'Meditations' renders in the card and grid
         rule.onAllNodesWithText("Meditations").fetchSemanticsNodes()
         rule.onAllNodesWithText("Meditations")[1].performClick()
-        assertEquals("h2", opened!!.bookHash)
+        assertEquals("h2", resumed!!.bookHash)
 
         // finished filter shows only Dracula; delete sets tombstone through callback
         rule.onNodeWithText("Finished").performClick()

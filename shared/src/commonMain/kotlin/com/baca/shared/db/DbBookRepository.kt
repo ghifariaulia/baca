@@ -5,9 +5,21 @@ import com.baca.shared.parser.decodeBookInfo
 import com.baca.shared.parser.encode
 import com.baca.shared.domain.Book
 import com.baca.shared.domain.Locator
+import com.baca.shared.domain.SHELF_BOOK_PREFIX
+import com.baca.shared.domain.decodeBookShelves
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.uuid.Uuid
+
+/** Batched library row with its local progress, last-read time, finished flag, series, and shelves. */
+data class LibraryEntry(
+    val row: BookRow,
+    val progress: Float?,
+    val lastReadAt: Long?,
+    val finished: Boolean,
+    val series: String,
+    val shelves: List<String>,
+)
 
 /**
  * settings_local key prefix for a book's link key ([workKeyOf]); value "" means
@@ -174,8 +186,47 @@ class DbBookRepository(
      */
     fun visible(): List<BookRow> {
         val rows = all()
-        val localKeys = rows.filter { it.format != REMOTE_FORMAT }.mapNotNull { workKey(it.bookHash) }.toSet()
-        return rows.filter { it.format != REMOTE_FORMAT || workKey(it.bookHash) !in localKeys }
+        val workKeys = db.settings_localQueries.selectLocalByPrefix(WORK_KEY_PREFIX)
+            .executeAsList()
+            .associate { it.key.removePrefix(WORK_KEY_PREFIX) to it.value_.takeIf { v -> v.isNotEmpty() } }
+        val localKeys = rows.filter { it.format != REMOTE_FORMAT }.mapNotNull { workKeys[it.bookHash] }.toSet()
+        return rows.filter { it.format != REMOTE_FORMAT || workKeys[it.bookHash] !in localKeys }
+    }
+
+    /**
+     * Loads all visible library rows with progress, last-read time, finished flag, series,
+     * and shelves in 3 batched SQLite queries (books + settings_local + positions).
+     */
+    fun libraryEntries(): List<LibraryEntry> {
+        val rows = all()
+        if (rows.isEmpty()) return emptyList()
+        val locals = db.settings_localQueries.selectLocalAll().executeAsList().associate { it.key to it.value_ }
+        val positions = db.positionsQueries.selectPositions().executeAsList().associateBy { it.book_hash }
+
+        val localWorkKeys = rows.filter { it.format != REMOTE_FORMAT }
+            .mapNotNull { locals[WORK_KEY_PREFIX + it.bookHash]?.takeIf { v -> v.isNotEmpty() } }
+            .toSet()
+
+        return rows.filter { row ->
+            row.format != REMOTE_FORMAT ||
+                locals[WORK_KEY_PREFIX + row.bookHash]?.takeIf { v -> v.isNotEmpty() } !in localWorkKeys
+        }.map { row ->
+            val hash = row.bookHash
+            val pos = positions[hash]
+            val progress = locals["progress:$hash"]?.toFloatOrNull()
+                ?: pos?.let { runCatching { json.decodeFromString<Locator>(it.locator).progression.toFloat() }.getOrNull() }
+            val finished = locals[FINISHED_PREFIX + hash] == "true"
+            val series = locals[INFO_KEY_PREFIX + hash]?.let(::decodeBookInfo)?.meta?.series.orEmpty()
+            val shelves = decodeBookShelves(locals[SHELF_BOOK_PREFIX + hash])
+            LibraryEntry(
+                row = row,
+                progress = progress,
+                lastReadAt = pos?.updated_at,
+                finished = finished,
+                series = series,
+                shelves = shelves,
+            )
+        }
     }
 
     /** Wall time of the latest position write, for "continue reading" ordering. */

@@ -125,6 +125,11 @@ class SettingsScreenTest {
         }
         rule.onNodeWithText("Reading display").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("FONT SIZE", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Layout").performClick()
+        rule.onNodeWithText("LINE SPACING").assertExists()
+        rule.onNodeWithText("More").performClick()
+        rule.onNodeWithText("DIRECTION").assertExists()
+        rule.onNodeWithText("Text").performClick()
         assertTrue(rule.onAllNodesWithText("THEME", substring = true).fetchSemanticsNodes().isNotEmpty())
 
         rule.onNodeWithText("Black").performScrollTo().performClick()

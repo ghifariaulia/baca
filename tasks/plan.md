@@ -1,28 +1,25 @@
-# Plan: Manage Shelves and Library in Settings
+# Plan: Reader & Library UX Improvements
 
 ## Architecture & Components
 
-1. **Domain (`shared/src/commonMain/kotlin/com/baca/shared/domain/Shelves.kt`)**
-   - `moveShelf(existing: List<String>, name: String, delta: Int): List<String>` — moves a shelf up (`-1`) or down (`+1`), clamped to bounds.
-   - `validateShelfName(existing: List<String>, candidate: String, excluding: String? = null): String?` — returns an error message if blank or duplicate (case-insensitive, excluding `excluding`), or `null` if valid.
-   - `shelfBookCounts(shelves: List<String>, bookMemberships: List<List<String>>): Map<String, Int>` — counts how many books belong to each shelf (case-insensitive match).
+1. **Direct Reading from Library & Smart Back Navigation (`LibraryScreen.kt`, `App.kt`)**
+   - `BookCell` tap invokes `onResume(lib.row)` (opens Reader directly), while long-press/right-click menu keeps `Book details` (`onOpen(lib.row)`).
+   - `Screen.Reader` carries `returnToDetail: Boolean = false` (set `true` only when opened from `Screen.Detail`).
+   - `ReaderScreen` and `CbzScreen` `onBack` returns to `Screen.Detail(row)` if `returnToDetail`, else `Screen.Library`.
+   - `ReaderScreen` accepts `onBookDetails: (() -> Unit)? = null` so users can open Book details directly from inside the Reader.
 
-2. **Shared Dialog Validation (`composeApp/src/commonMain/kotlin/com/baca/app/ui/BookDetailScreen.kt`)**
-   - Update `NewShelfDialog` to accept `existingShelves: List<String> = emptyList()` and `excludingName: String? = null`, displaying inline `supportingText` / `isError` via `validateShelfName(...)` instead of silently ignoring invalid/duplicate names.
+2. **Cleaner Reader Top Bar (`ReaderScreen.kt`)**
+   - Replace `Icons.Filled.FormatAlignJustify` with `Icons.AutoMirrored.Filled.List` for Contents.
+   - Use `isDesktop` (`maxWidth >= 900.dp`) to decide top bar density:
+     - Wide (`isDesktop`): Back, Bookmark, Read aloud (if `speech != null`) on left; Title centered; Search, Contents, Display (`Aa`), and Book details (if `onBookDetails != null`) on right.
+     - Narrow (`!isDesktop`): Back, Bookmark on left; Title centered; Contents, Display (`Aa`), and `⋮` (`Icons.Filled.MoreVert`, `"More options"`) overflow menu on right containing Search, Read aloud / Stop reading aloud (if `speech != null`), and Book details (if `onBookDetails != null`).
 
-3. **Settings UI (`composeApp/src/commonMain/kotlin/com/baca/app/ui/SettingsScreen.kt`)**
-   - Add `SettingsPage.LIBRARY("Library & shelves", "Shelves, folder, defaults", Icons.Outlined.AutoStories)` between `APP` and `DISPLAY`.
-   - Move `LIBRARY FOLDER` from `SettingsPage.APP` to `SettingsPage.LIBRARY`.
-   - Add `LIBRARY SUMMARY` (book count + storage label), `DEFAULTS` (sort order selector + Group by series switch/chip), and `SHELVES` (list of shelves with book count, ↑/↓ reorder buttons, Rename, Delete with confirmation, `+ New shelf`, and tap-to-assign-books checklist dialog).
+3. **Tabbed Display Settings (`DisplayContent.kt`)**
+   - Add `DisplayTab`: `TEXT("Text")`, `LAYOUT("Layout")`, `MORE("More")` using `SegmentedRow` at the top of `DisplayContent`.
+   - **Text**: Font size, Font (including custom fonts), Reading theme, Brightness (when supported).
+   - **Layout**: Line spacing, Side/Top/Bottom margins, Columns, Flow, Page animation.
+   - **More**: Direction, Page turn & Full screen (when supported), Tap zones, Volume keys (when supported), Advanced (Custom CSS, Find and replace), and footer caption.
 
-4. **App Wiring (`composeApp/src/commonMain/kotlin/com/baca/app/App.kt`)**
-   - Pass library books, shelves, book memberships, `librarySort` / `onSortChange`, `groupBySeries` / `onToggleGroupBySeries`, and shelf CRUD/reorder/toggle callbacks into `SettingsScreen`.
-
-5. **Docs & Tests**
-   - Unit tests in `ShelvesTest.kt`.
-   - Compose UI tests in `SettingsScreenTest.kt` (update `App` → `Library & shelves` for library folder test, plus add tests for shelf CRUD, reorder, inline validation, book assignment, and defaults).
-   - Update `docs/TECH.md` Settings section.
-
-## Verification Checkpoints
-- Checkpoint 1: `./gradlew :shared:jvmTest` passes after Task 1.
-- Checkpoint 2: `./gradlew :shared:jvmTest :composeApp:desktopTest :composeApp:compileAndroidMain` passes after Tasks 2–5.
+4. **Tests & Docs**
+   - Update `LibraryScreenTest.kt`, `SearchTest.kt`, `ReadAloudTest.kt` (if narrow-width), and add new tests for tabbed `DisplayContent`, Reader overflow menu, and Library direct-open.
+   - Update `docs/TECH.md`.

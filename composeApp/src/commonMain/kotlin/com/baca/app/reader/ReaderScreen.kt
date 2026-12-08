@@ -76,15 +76,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 
 
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.FormatAlignJustify
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -285,6 +289,8 @@ fun ReaderScreen(
     ),
     /** credits a page (or spread) once it is turned away from, for reading stats; null keeps no stats */
     onPageRead: (suspend (PageReading) -> PageOutcome)? = null,
+    /** opens Book detail for this book; null hides the action */
+    onBookDetails: (() -> Unit)? = null,
 ) {
     var display by remember { mutableStateOf(store.loadDisplay()) }
     var sheet by remember { mutableStateOf(if (openContents) SheetKind.CONTENTS else SheetKind.NONE) }
@@ -750,7 +756,7 @@ fun ReaderScreen(
                                 tint = if (marked) accent else MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        if (speech != null) {
+                        if (isDesktop && speech != null) {
                             IconButton(onClick = { reading = !reading }) {
                                 androidx.compose.material3.Icon(
                                     imageVector = Icons.Filled.RecordVoiceOver,
@@ -776,20 +782,22 @@ fun ReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
-                        IconButton(onClick = {
-                            sheet = if (sheet == SheetKind.SEARCH) SheetKind.NONE else SheetKind.SEARCH
-                        }) {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
+                        if (isDesktop) {
+                            IconButton(onClick = {
+                                sheet = if (sheet == SheetKind.SEARCH) SheetKind.NONE else SheetKind.SEARCH
+                            }) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = "Search",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                         IconButton(onClick = {
                             if (isDesktop) panelOpen = !panelOpen else sheet = SheetKind.CONTENTS
                         }) {
                             androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.FormatAlignJustify,
+                                imageVector = Icons.AutoMirrored.Filled.List,
                                 contentDescription = "Contents",
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
@@ -798,6 +806,55 @@ fun ReaderScreen(
                             if (sheet == SheetKind.DISPLAY) sheet = SheetKind.NONE else sheet = SheetKind.DISPLAY
                         }) {
                             Text("Aa", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { contentDescription = "Display settings" })
+                        }
+                        if (isDesktop) {
+                            if (onBookDetails != null) {
+                                IconButton(onClick = onBookDetails) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = "Book details",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        } else {
+                            var overflowOpen by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { overflowOpen = true }) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Filled.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Search") },
+                                        onClick = {
+                                            overflowOpen = false
+                                            sheet = if (sheet == SheetKind.SEARCH) SheetKind.NONE else SheetKind.SEARCH
+                                        },
+                                    )
+                                    if (speech != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (reading) "Stop reading aloud" else "Read aloud") },
+                                            onClick = {
+                                                overflowOpen = false
+                                                reading = !reading
+                                            },
+                                        )
+                                    }
+                                    if (onBookDetails != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Book details") },
+                                            onClick = {
+                                                overflowOpen = false
+                                                onBookDetails()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

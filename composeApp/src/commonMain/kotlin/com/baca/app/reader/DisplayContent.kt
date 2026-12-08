@@ -43,6 +43,12 @@ import com.baca.shared.parser.TextReplacement
 
 /** Display settings body, shared by the reader's Display sheet and the Settings screen. */
 
+private enum class DisplayTab(val key: String, val label: String) {
+    TEXT("text", "Text"),
+    LAYOUT("layout", "Layout"),
+    MORE("more", "More"),
+}
+
 /**
  * Display settings body (stepper + segmented rows + swatches) shared by the
  * phone sheet and the desktop popover.
@@ -56,163 +62,179 @@ internal fun DisplayContent(
     onDeleteFont: ((String) -> Unit)? = null,
     onChange: (DisplaySettings) -> Unit,
 ) {
+    var tab by remember { mutableStateOf(DisplayTab.TEXT) }
     Column(if (scrollable) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-        SheetSection("FONT SIZE") {
-            Stepper("${display.fontSizePercent}%") { onChange(display.stepFontSize(it)) }
-        }
-        SheetSection("FONT") {
-            // 2×2: four font names in one row wrap on phone widths
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    listOf("serif" to "Literata", "sans" to "DM Sans"),
-                    listOf("libron" to "Libron", "mono" to "Monospace"),
-                ).forEach { row ->
-                    SegmentedRow(options = row, selected = display.font) { onChange(display.copy(font = it)) }
+        SegmentedRow(
+            options = DisplayTab.entries.map { it.key to it.label },
+            selected = tab.key,
+        ) { key -> tab = DisplayTab.entries.first { it.key == key } }
+        Spacer(Modifier.height(8.dp))
+        when (tab) {
+            DisplayTab.TEXT -> {
+                SheetSection("FONT SIZE") {
+                    Stepper("${display.fontSizePercent}%") { onChange(display.stepFontSize(it)) }
                 }
-                userFonts.forEach { uf ->
-                    val key = "$USER_FONT_PREFIX${uf.id}"
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SegmentedRow(
-                            options = listOf(key to uf.name),
-                            selected = display.font,
-                            modifier = Modifier.weight(1f),
-                        ) { onChange(display.copy(font = it)) }
-                        if (onDeleteFont != null) {
-                            TextButton(onClick = { onDeleteFont(uf.id) }) {
-                                Text("Remove ${uf.name}", style = Type.caption, color = MaterialTheme.colorScheme.error)
+                SheetSection("FONT") {
+                    // 2×2: four font names in one row wrap on phone widths
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            listOf("serif" to "Literata", "sans" to "DM Sans"),
+                            listOf("libron" to "Libron", "mono" to "Monospace"),
+                        ).forEach { row ->
+                            SegmentedRow(options = row, selected = display.font) { onChange(display.copy(font = it)) }
+                        }
+                        userFonts.forEach { uf ->
+                            val key = "$USER_FONT_PREFIX${uf.id}"
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SegmentedRow(
+                                    options = listOf(key to uf.name),
+                                    selected = display.font,
+                                    modifier = Modifier.weight(1f),
+                                ) { onChange(display.copy(font = it)) }
+                                if (onDeleteFont != null) {
+                                    TextButton(onClick = { onDeleteFont(uf.id) }) {
+                                        Text("Remove ${uf.name}", style = Type.caption, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                        if (onImportFont != null) {
+                            TextButton(onClick = onImportFont) {
+                                Text("+ Add font (.ttf / .otf)", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
-                if (onImportFont != null) {
-                    TextButton(onClick = onImportFont) {
-                        Text("+ Add font (.ttf / .otf)", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                SheetSection("READING THEME") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        // in LibreraX's order, with Ink (Paper's page, black text) beside Paper
+                        listOf(
+                            "white" to "White", "paper" to "Paper", "ink" to "Ink", "grey" to "Grey",
+                            "dim" to "Dim", "dusk" to "Dusk", "black" to "Black",
+                        ).forEach { (key, label) ->
+                            val swatch = ReaderThemes.forTheme(key).background
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clickable(onClick = { onChange(display.copy(theme = key)) }),
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).clip(CircleShape)
+                                        .background(swatch)
+                                        .then(
+                                            if (key == display.theme) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp)
+                                            } else {
+                                                Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                            },
+                                        ),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(label, style = Type.caption, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+                if (hardwareReaderControlsSupported) {
+                    SheetSection("BRIGHTNESS") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Slider(
+                                value = if (display.brightness < 0f) 0.5f else display.brightness,
+                                onValueChange = { onChange(display.copy(brightness = it.coerceIn(0f, 1f))) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { onChange(display.copy(brightness = -1f)) }) {
+                                Text(
+                                    if (display.brightness < 0f) "Auto ✓" else "Auto",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = if (display.brightness < 0f) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-        SheetSection("READING THEME") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                // in LibreraX's order, with Ink (Paper's page, black text) beside Paper
-                listOf(
-                    "white" to "White", "paper" to "Paper", "ink" to "Ink", "grey" to "Grey",
-                    "dim" to "Dim", "dusk" to "Dusk", "black" to "Black",
-                ).forEach { (key, label) ->
-                    val swatch = ReaderThemes.forTheme(key).background
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = { onChange(display.copy(theme = key)) }),
-                    ) {
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape)
-                                .background(swatch)
-                                .then(
-                                    if (key == display.theme) {
-                                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp)
-                                    } else {
-                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                    },
-                                ),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(label, style = Type.caption, color = MaterialTheme.colorScheme.onSurface)
-                    }
+            DisplayTab.LAYOUT -> {
+                SheetSection("LINE SPACING") {
+                    Stepper("${display.lineSpacingTenths / 10}.${display.lineSpacingTenths % 10}") { onChange(display.stepLineSpacing(it)) }
+                }
+                SheetSection("SIDE MARGINS") {
+                    Stepper("${display.paddingPercent}%") { onChange(display.stepPadding(it)) }
+                }
+                SheetSection("TOP MARGIN") {
+                    Stepper("${display.topPercent}%") { onChange(display.stepTop(it)) }
+                }
+                SheetSection("BOTTOM MARGIN") {
+                    Stepper("${display.bottomPercent}%") { onChange(display.stepBottom(it)) }
+                }
+                SheetSection("COLUMNS") {
+                    SegmentedRow(
+                        options = listOf("1" to "One", "2" to "Two"),
+                        selected = display.columns.toString(),
+                    ) { onChange(display.copy(columns = it.toInt())) }
+                }
+                SheetSection("FLOW") {
+                    SegmentedRow(
+                        options = listOf("paged" to "Paged", "scrolled" to "Scrolled"),
+                        selected = display.flow,
+                    ) { onChange(display.copy(flow = it)) }
+                }
+                SheetSection("PAGE ANIMATION") {
+                    SegmentedRow(
+                        options = listOf("off" to "Off", "on" to "Slide"),
+                        selected = if (display.pageTurnAnimation) "on" else "off",
+                    ) { onChange(display.copy(pageTurnAnimation = it == "on")) }
                 }
             }
-        }
-        SheetSection("LINE SPACING") {
-            Stepper("${display.lineSpacingTenths / 10}.${display.lineSpacingTenths % 10}") { onChange(display.stepLineSpacing(it)) }
-        }
-        SheetSection("SIDE MARGINS") {
-            Stepper("${display.paddingPercent}%") { onChange(display.stepPadding(it)) }
-        }
-        SheetSection("TOP MARGIN") {
-            Stepper("${display.topPercent}%") { onChange(display.stepTop(it)) }
-        }
-        SheetSection("BOTTOM MARGIN") {
-            Stepper("${display.bottomPercent}%") { onChange(display.stepBottom(it)) }
-        }
-        SheetSection("DIRECTION") {
-            SegmentedRow(
-                options = listOf("auto" to "Book's own", "ltr" to "Left to right", "rtl" to "Right to left"),
-                selected = display.direction,
-            ) { onChange(display.copy(direction = it)) }
-        }
-        SheetSection("COLUMNS") {
-            SegmentedRow(
-                options = listOf("1" to "One", "2" to "Two"),
-                selected = display.columns.toString(),
-            ) { onChange(display.copy(columns = it.toInt())) }
-        }
-        SheetSection("FLOW") {
-            SegmentedRow(
-                options = listOf("paged" to "Paged", "scrolled" to "Scrolled"),
-                selected = display.flow,
-            ) { onChange(display.copy(flow = it)) }
-        }
-        SheetSection("PAGE ANIMATION") {
-            SegmentedRow(
-                options = listOf("off" to "Off", "on" to "Slide"),
-                selected = if (display.pageTurnAnimation) "on" else "off",
-            ) { onChange(display.copy(pageTurnAnimation = it == "on")) }
-        }
-        if (tapZonesForPageTurnEnabled) {
-            SheetSection("PAGE TURN") {
-                SegmentedRow(
-                    options = listOf("tap" to "Tap & swipe", "swipe" to "Swipe only"),
-                    selected = if (display.tapToTurn) "tap" else "swipe",
-                ) { onChange(display.copy(tapToTurn = it == "tap")) }
-            }
-            SheetSection("FULL SCREEN") {
-                SegmentedRow(
-                    options = listOf("on" to "Hide status bar", "off" to "Keep status bar"),
-                    selected = if (display.fullScreen) "on" else "off",
-                ) { onChange(display.copy(fullScreen = it == "on")) }
-            }
-        }
-        SheetSection("TAP ZONES") {
-            SegmentedRow(
-                options = listOf("standard" to "Standard", "swapped" to "Swapped", "disabled" to "Bars only"),
-                selected = display.tapZoneMode,
-            ) { onChange(display.copy(tapZoneMode = it)) }
-        }
-        if (hardwareReaderControlsSupported) {
-            SheetSection("BRIGHTNESS") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Slider(
-                        value = if (display.brightness < 0f) 0.5f else display.brightness,
-                        onValueChange = { onChange(display.copy(brightness = it.coerceIn(0f, 1f))) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onChange(display.copy(brightness = -1f)) }) {
-                        Text(
-                            if (display.brightness < 0f) "Auto ✓" else "Auto",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = if (display.brightness < 0f) FontWeight.Bold else FontWeight.Normal,
-                        )
+            DisplayTab.MORE -> {
+                SheetSection("DIRECTION") {
+                    SegmentedRow(
+                        options = listOf("auto" to "Book's own", "ltr" to "Left to right", "rtl" to "Right to left"),
+                        selected = display.direction,
+                    ) { onChange(display.copy(direction = it)) }
+                }
+                if (tapZonesForPageTurnEnabled) {
+                    SheetSection("PAGE TURN") {
+                        SegmentedRow(
+                            options = listOf("tap" to "Tap & swipe", "swipe" to "Swipe only"),
+                            selected = if (display.tapToTurn) "tap" else "swipe",
+                        ) { onChange(display.copy(tapToTurn = it == "tap")) }
+                    }
+                    SheetSection("FULL SCREEN") {
+                        SegmentedRow(
+                            options = listOf("on" to "Hide status bar", "off" to "Keep status bar"),
+                            selected = if (display.fullScreen) "on" else "off",
+                        ) { onChange(display.copy(fullScreen = it == "on")) }
                     }
                 }
-            }
-            SheetSection("VOLUME KEYS") {
-                SegmentedRow(
-                    options = listOf("off" to "Volume", "on" to "Turn pages"),
-                    selected = if (display.volumeKeysTurnPages) "on" else "off",
-                ) { onChange(display.copy(volumeKeysTurnPages = it == "on")) }
+                SheetSection("TAP ZONES") {
+                    SegmentedRow(
+                        options = listOf("standard" to "Standard", "swapped" to "Swapped", "disabled" to "Bars only"),
+                        selected = display.tapZoneMode,
+                    ) { onChange(display.copy(tapZoneMode = it)) }
+                }
+                if (hardwareReaderControlsSupported) {
+                    SheetSection("VOLUME KEYS") {
+                        SegmentedRow(
+                            options = listOf("off" to "Volume", "on" to "Turn pages"),
+                            selected = if (display.volumeKeysTurnPages) "on" else "off",
+                        ) { onChange(display.copy(volumeKeysTurnPages = it == "on")) }
+                    }
+                }
+                Advanced(display, onChange)
+                Text(
+                    "Display settings stay on this device; a backup carries them to another.",
+                    style = Type.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-        Advanced(display, onChange)
-        Text(
-            "Display settings stay on this device; a backup carries them to another.",
-            style = Type.caption,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 /** Settings that change the book's text and styling, folded away so they are not touched by accident. */

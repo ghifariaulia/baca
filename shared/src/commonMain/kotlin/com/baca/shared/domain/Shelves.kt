@@ -16,10 +16,11 @@ fun PositionStore.saveShelves(shelves: List<String>) {
     putLocal(KEY_SHELVES, shelvesJson.encodeToString(shelves))
 }
 
+fun decodeBookShelves(raw: String?): List<String> =
+    raw?.let { runCatching { shelvesJson.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
+
 fun PositionStore.bookShelves(bookHash: String): List<String> =
-    getLocal(SHELF_BOOK_PREFIX + bookHash)
-        ?.let { runCatching { shelvesJson.decodeFromString<List<String>>(it) }.getOrNull() }
-        .orEmpty()
+    decodeBookShelves(getLocal(SHELF_BOOK_PREFIX + bookHash))
 
 fun PositionStore.setBookShelves(bookHash: String, shelves: List<String>) {
     putLocal(SHELF_BOOK_PREFIX + bookHash, shelvesJson.encodeToString(shelves))

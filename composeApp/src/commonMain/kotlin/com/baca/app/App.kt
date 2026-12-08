@@ -144,7 +144,12 @@ private sealed class Screen {
     data object Stats : Screen()
     data object Settings : Screen()
     data class Detail(val row: BookRow) : Screen()
-    data class Reader(val book: OpenBook, val jump: AnchorJump? = null, val page: Int? = null) : Screen()
+    data class Reader(
+        val book: OpenBook,
+        val jump: AnchorJump? = null,
+        val page: Int? = null,
+        val returnToDetail: Boolean = false,
+    ) : Screen()
 }
 
 @Composable
@@ -190,7 +195,8 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
             }
         }
         // big books parse off the UI thread; show what's opening meanwhile
-        var openingTitle by remember { mutableStateOf<String?>(null) }
+        var openingBook by remember { mutableStateOf<BookRow?>(null) }
+        var openingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
         // --- library folder (TECH 5.4): books read in place ---
         var libraryFolderPath by remember { mutableStateOf(store.getLocal(KEY_LIBRARY_FOLDER)) }
@@ -342,14 +348,24 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
             if (changed) libraryTick++
         }
 
-        fun openAsync(row: BookRow) {
-            openingTitle = row.title
-            scope.launch(Dispatchers.IO) {
-                val book = openBookOf(row, libraryFolder, readingOptions())
+        fun openAsync(row: BookRow, returnToDetail: Boolean = false) {
+            val options = readingOptions()
+            val cached = OpenBookCache.get(row.bookHash, row.path, options)
+            if (cached != null) {
+                screenState = Screen.Reader(cached, returnToDetail = returnToDetail)
+                return
+            }
+            openingJob?.cancel()
+            openingBook = row
+            openingJob = scope.launch(Dispatchers.IO) {
+                val book = openBookOf(row, libraryFolder, options)
                 // Compose snapshot writes are safe from any thread; Dispatchers.Main
                 // doesn't exist on desktop (that's kotlinx-coroutines-android)
-                openingTitle = null
-                book?.let { screenState = Screen.Reader(it) }
+                if (openingBook?.bookHash == row.bookHash) openingBook = null
+                book?.let {
+                    OpenBookCache.put(row.bookHash, row.path, options, it)
+                    screenState = Screen.Reader(it, returnToDetail = returnToDetail)
+                }
             }
         }
 
@@ -463,8 +479,15 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                     bookHash = book.bookHash,
                                     store = store,
                                     onBack = {
-                                        screenState = booksRepo.byHash(book.bookHash)
-                                            ?.let { Screen.Detail(it) } ?: Screen.Library
+                                        screenState = if (current.returnToDetail) {
+                                            booksRepo.byHash(book.bookHash)?.let { Screen.Detail(it) } ?: Screen.Library
+                                        } else {
+                                            Screen.Library
+                                        }
+                                        libraryTick++
+                                    },
+                                    onBookDetails = {
+                                        booksRepo.byHash(book.bookHash)?.let { screenState = Screen.Detail(it) }
                                         libraryTick++
                                     },
                                     openContents = openContents,
@@ -497,7 +520,11 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                         // read again under the reader's new settings; the reader comes back where it was
                                         scope.launch(Dispatchers.IO) {
                                             BookFormats.parse(book.path.toPath(), BookFormats.of(book.path.substringAfterLast('/')) ?: "epub", options)?.let { parsed ->
-                                                screenState = Screen.Reader(book.copy(parsed = parsed))
+                                                val reopened = book.copy(parsed = parsed)
+                                                booksRepo.byHash(book.bookHash)?.let { row ->
+                                                    OpenBookCache.put(row.bookHash, row.path, options, reopened)
+                                                }
+                                                screenState = Screen.Reader(reopened, returnToDetail = current.returnToDetail)
                                             }
                                         }
                                     },
@@ -519,8 +546,11 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                     }
                                 },
                                 onBack = {
-                                    screenState = booksRepo.byHash(book.bookHash)
-                                        ?.let { Screen.Detail(it) } ?: Screen.Library
+                                    screenState = if (current.returnToDetail) {
+                                        booksRepo.byHash(book.bookHash)?.let { Screen.Detail(it) } ?: Screen.Library
+                                    } else {
+                                        Screen.Library
+                                    }
                                     libraryTick++
                                 },
                                 annotations = annotations.map { it.entry },
@@ -595,6 +625,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                             scope.launch(Dispatchers.IO) {
                                 val savedCover = importer.saveCoverImage(current.row.bookHash, pickedPath)
                                 if (savedCover != null) {
+                                    com.baca.app.ui.invalidateCoverCache(savedCover)
                                     booksRepo.updateMetadata(current.row.bookHash, current.row.title, current.row.author, savedCover)
                                     booksRepo.byHash(current.row.bookHash)?.let { screenState = Screen.Detail(it) }
                                     libraryTick++
@@ -609,7 +640,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                         addedAt = current.row.addedAt,
                         sizeBytes = sizeBytes,
                         onBack = { screenState = Screen.Library },
-                        onContinue = { openAsync(current.row) },
+                        onContinue = { openAsync(current.row, returnToDetail = true) },
                         onRemove = {
                             booksRepo.tombstone(current.row.bookHash)
                             screenState = Screen.Library
@@ -846,6 +877,7 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                                 task = { backups.restore(archive.toPath(), storeDir) },
                                 // screens hold the replaced library in memory
                                 afterSuccess = {
+                                    OpenBookCache.clear()
                                     libraryTick++
                                     annotTick++
                                     appTheme = AppThemeChoice.of(store.getLocal(AppThemeChoice.STORE_KEY))
@@ -856,17 +888,15 @@ fun App(db: Baca, initialBookPath: String? = null, openContents: Boolean = false
                     dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } },
                 )
             }
-            openingTitle?.let { title ->
-                Box(
-                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        androidx.compose.material3.CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Opening $title…", style = Type.body, color = Color.White)
-                    }
-                }
+            openingBook?.let { row ->
+                com.baca.app.ui.OpeningBookOverlay(
+                    row = row,
+                    onCancel = {
+                        openingJob?.cancel()
+                        openingJob = null
+                        openingBook = null
+                    },
+                )
             }
         }
     }
@@ -894,22 +924,51 @@ private fun openBookOf(row: BookRow, folder: LibraryFolder?, options: ParseOptio
 
 private const val KEY_LIBRARY_FOLDER = "library_folder"
 
+private data class OpenBookCacheKey(
+    val bookHash: String,
+    val path: String,
+    val options: ParseOptions,
+)
+
+private object OpenBookCache {
+    private const val MAX_ENTRIES = 3
+    private val map = LinkedHashMap<OpenBookCacheKey, OpenBook>(4, 0.75f, true)
+
+    @Synchronized
+    fun get(bookHash: String, path: String, options: ParseOptions): OpenBook? =
+        map[OpenBookCacheKey(bookHash, path, options)]
+
+    @Synchronized
+    fun put(bookHash: String, path: String, options: ParseOptions, book: OpenBook) {
+        map[OpenBookCacheKey(bookHash, path, options)] = book
+        while (map.size > MAX_ENTRIES) {
+            val eldest = map.entries.iterator().next().key
+            map.remove(eldest)
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        map.clear()
+    }
+}
+
 private fun loadLibraryBooks(
     booksRepo: DbBookRepository,
-    store: com.baca.shared.domain.reader.PositionStore,
+    @Suppress("UNUSED_PARAMETER") store: com.baca.shared.domain.reader.PositionStore,
     folderBooks: Set<String>?,
     libraryFolder: com.baca.app.reader.LibraryFolder?,
 ): List<LibraryBook> =
-    booksRepo.visible()
-        .filter { row -> folderBooks == null || libraryFolder?.contains(row.path) != true || row.path in folderBooks }
-        .map { row ->
+    booksRepo.libraryEntries()
+        .filter { entry -> folderBooks == null || libraryFolder?.contains(entry.row.path) != true || entry.row.path in folderBooks }
+        .map { entry ->
             LibraryBook(
-                row = row,
-                progress = booksRepo.progressFor(row.bookHash),
-                lastReadAt = booksRepo.lastReadAt(row.bookHash),
-                finished = booksRepo.isFinished(row.bookHash),
-                series = booksRepo.info(row.bookHash)?.meta?.series.orEmpty(),
-                shelves = store.bookShelves(row.bookHash),
+                row = entry.row,
+                progress = entry.progress,
+                lastReadAt = entry.lastReadAt,
+                finished = entry.finished,
+                series = entry.series,
+                shelves = entry.shelves,
             )
         }
 

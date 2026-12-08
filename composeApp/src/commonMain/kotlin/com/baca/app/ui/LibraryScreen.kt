@@ -549,7 +549,7 @@ private fun BookCell(
                     }
                 }
                 .combinedClickable(
-                    onClick = { onOpen(lib.row) },
+                    onClick = { onResume(lib.row) },
                     onLongClick = { menuOpen = true },
                 ),
         ) {
